@@ -14,7 +14,6 @@ import {
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import type { AiProviderType } from "@/types/database";
-import { GoogleAuthButton } from "@/components/auth/google-auth-button";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -61,8 +60,6 @@ export function SettingsClient({
   const [savingAi, setSavingAi] = useState(false);
 
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
-
-  const googleLinked = authProviders.includes("google");
 
   async function handleSaveProfile(e: React.FormEvent) {
     e.preventDefault();
@@ -220,34 +217,26 @@ export function SettingsClient({
           <div className="flex items-center justify-between">
             <CardTitle className="flex items-center gap-2">
               <ShieldCheck className="h-5 w-5 text-[#f4ba4a]" />
-              Authentication &amp; Identity Providers
+              Authentication &amp; Security
             </CardTitle>
-            <Badge variant={googleLinked ? "success" : "secondary"}>
-              {googleLinked ? "Google Linked" : "Email Session"}
-            </Badge>
+            <Badge variant="secondary">Email Session</Badge>
           </div>
           <CardDescription>
-            QuantumHost uses Supabase Auth with Google OAuth and email/password authentication. All projects and uploads are isolated by Row Level Security.
+            QuantumHost uses Supabase Auth with email/password authentication. All projects and uploads are isolated by Row Level Security.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="flex flex-col gap-3 rounded-xl border border-[#26201a] bg-[#0f0c0a] p-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <p className="text-sm font-medium text-[#f7f3ec]">Google Authentication</p>
+              <p className="text-sm font-medium text-[#f7f3ec]">Email Authentication</p>
               <p className="mt-0.5 text-xs text-[#9a9084]">
-                Active providers: {authProviders.join(", ")} · Signed in as {initialProfile.email}
+                Signed in as <span className="text-[#f7f3ec]">{initialProfile.email}</span>
               </p>
             </div>
-            {!googleLinked ? (
-              <div className="w-full sm:w-56">
-                <GoogleAuthButton nextPath="/settings" />
-              </div>
-            ) : (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/35 bg-emerald-500/12 px-3 py-1 text-xs font-medium text-emerald-300">
-                <CheckCircle2 className="h-3.5 w-3.5" />
-                Verified via Google OAuth
-              </span>
-            )}
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/35 bg-emerald-500/12 px-3 py-1 text-xs font-medium text-emerald-300">
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              Active Session
+            </span>
           </div>
         </CardContent>
       </Card>
