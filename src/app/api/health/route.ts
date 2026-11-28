@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import IORedis from "ioredis";
-import { createPublicServerClient } from "@/lib/supabase/admin";
+import { checkGoogleAuthStatus } from "@/lib/auth/google-provider";
 import { getRedisUrl, getServerSupabaseServiceKey, isEncryptionKeyConfigured } from "@/lib/env";
+import { resolveStorageProvider } from "@/lib/storage/artifacts";
+import { createPublicServerClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
 
@@ -38,7 +40,7 @@ async function checkRedis() {
     retryStrategy: () => null,
   });
   client.on("error", () => {
-    // Handled in try/catch during connect/ping
+    // Handled below
   });
 
   try {
@@ -60,12 +62,18 @@ async function checkRedis() {
   }
 }
 
-export async function GET() {
-  const [supabase, redis] = await Promise.all([checkSupabase(), checkRedis()]);
-  const storageProvider = process.env.ARTIFACT_STORAGE_PROVIDER?.trim() || "local";
+export async function GET(request: Request) {
+  const [supabase, redis, googleAuth] = await Promise.all([
+    checkSupabase(),
+    checkRedis(),
+    checkGoogleAuthStatus(false, new URL(request.url).origin).catch(() => ({
+      configured: false,
+    })),
+  ]);
+
+  const storageProvider = resolveStorageProvider();
   const aiProvider = process.env.AI_PROVIDER?.trim() || "gemini";
   const aiConfigured = Boolean(process.env.AI_API_KEY?.trim());
-
   const overallOk = supabase.ok;
 
   return NextResponse.json(
@@ -91,10 +99,8 @@ export async function GET() {
         encryption: {
           configured: isEncryptionKeyConfigured(),
         },
-        githubOAuth: {
-          directCredentialsConfigured: Boolean(
-            process.env.GITHUB_CLIENT_ID?.trim() && process.env.GITHUB_CLIENT_SECRET?.trim()
-          ),
+        googleAuth: {
+          configured: googleAuth.configured,
         },
       },
     },

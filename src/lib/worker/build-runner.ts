@@ -3,21 +3,24 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { decryptSecret } from "@/lib/crypto";
-import { getPublicEnv } from "@/lib/env";
-import { detectFrameworkFromPackageJson } from "@/lib/frameworks";
-import { isValidRepoFullName, resolveConnectionToken } from "@/lib/github/client";
 import { resolveHostingProviderAdapter } from "@/lib/deployments/hosting-adapter";
 import { assertDeploymentTransition } from "@/lib/deployments/lifecycle";
+import { getPublicEnv } from "@/lib/env";
 import type { BuildJobPayload } from "@/lib/queue/bullmq";
-import { uploadArtifactDirectory } from "@/lib/storage/artifacts";
+import {
+  downloadSourceArchive,
+  uploadArtifactDirectory,
+  uploadArtifactMap,
+} from "@/lib/storage/artifacts";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { extractZipBufferToDirectory, extractZipBufferToMap } from "@/lib/uploads/archive";
+import { validateUploadedProjectFiles } from "@/lib/validation/project-validator";
 import type { DeploymentStatus, StorageProviderType } from "@/types/database";
 
 export type LogStage =
   | "queue"
+  | "validate"
   | "init"
-  | "clone"
-  | "analyze"
   | "install"
   | "build"
   | "upload"
@@ -159,26 +162,22 @@ export async function runIsolatedCommand(params: {
     const timer = setTimeout(() => {
       timedOut = true;
       killProcessTree();
-      void finishWithError(
-        new DeterministicBuildError(`Build step timed out after ${params.timeoutMs}ms`)
-      );
+      void finishWithError(new Error(`Build step timed out after ${params.timeoutMs}ms.`));
     }, params.timeoutMs);
 
     const handleChunk = (chunk: Buffer, isError: boolean) => {
-      const lines = sanitize(chunk.toString("utf8")).split(/\r?\n/);
-      for (const line of lines) {
-        if (!line.trim()) continue;
+      const lines = chunk.toString("utf8").split(/\r?\n/);
+      for (const raw of lines) {
+        if (!raw.trim()) continue;
         lineCount += 1;
         if (lineCount <= maxLines) {
-          pendingLogs.push(params.onLine(line, isError));
-        } else if (lineCount === maxLines + 1) {
-          pendingLogs.push(params.onLine("... log output truncated after safety limit.", true));
+          pendingLogs.push(params.onLine(sanitize(raw), isError));
         }
       }
     };
 
-    child.stdout?.on("data", (d: Buffer) => handleChunk(d, false));
-    child.stderr?.on("data", (d: Buffer) => handleChunk(d, true));
+    child.stdout?.on("data", (buf: Buffer) => handleChunk(buf, false));
+    child.stderr?.on("data", (buf: Buffer) => handleChunk(buf, true));
 
     child.on("error", (err) => {
       void finishWithError(err);
@@ -186,106 +185,19 @@ export async function runIsolatedCommand(params: {
 
     child.on("close", async (code) => {
       if (settled) return;
-      settled = true;
       clearTimeout(timer);
       await Promise.allSettled(pendingLogs);
+      if (settled) return;
+      settled = true;
       if (timedOut) {
-        reject(new DeterministicBuildError(`Build step timed out after ${params.timeoutMs}ms`));
-      } else if (code !== 0) {
-        reject(new DeterministicBuildError(`Command exited with status code ${code}`));
-      } else {
-        resolve();
+        reject(new Error(`Build step timed out after ${params.timeoutMs}ms.`));
+        return;
       }
-    });
-  });
-}
-
-export function sanitizeGitBranchName(rawBranch: string): string {
-  const cleaned = rawBranch.trim();
-  if (
-    !cleaned ||
-    cleaned.startsWith("-") ||
-    cleaned.includes("..") ||
-    !/^[a-zA-Z0-9._/-]{1,120}$/.test(cleaned)
-  ) {
-    throw new DeterministicBuildError(`Invalid git branch name "${rawBranch}".`);
-  }
-  return cleaned;
-}
-
-async function runGitCloneIsolated(params: {
-  branch: string;
-  cloneUrl: string;
-  cwd: string;
-  env: NodeJS.ProcessEnv;
-  timeoutMs: number;
-  redactTokens: string[];
-  onLine: (line: string, isError: boolean) => Promise<void>;
-}): Promise<void> {
-  const sanitize = (text: string) => {
-    let out = text;
-    for (const token of params.redactTokens) {
-      if (token && token.length > 4) {
-        out = out.split(token).join("[REDACTED]");
+      if (code !== 0) {
+        reject(new DeterministicBuildError(`Command "${params.command}" exited with code ${code}.`));
+        return;
       }
-    }
-    return out;
-  };
-
-  await new Promise<void>((resolve, reject) => {
-    let settled = false;
-    const child = spawn(
-      "git",
-      ["clone", "--depth", "1", "--branch", params.branch, "--", params.cloneUrl, "repo"],
-      {
-        cwd: params.cwd,
-        shell: false,
-        env: params.env,
-        stdio: ["ignore", "pipe", "pipe"],
-      }
-    );
-
-    const pendingLogs: Promise<void>[] = [];
-    const timer = setTimeout(() => {
-      if (settled) return;
-      settled = true;
-      try {
-        child.kill("SIGKILL");
-      } catch {
-        // Ignore if already exited
-      }
-      child.stdout?.destroy();
-      child.stderr?.destroy();
-      void Promise.allSettled(pendingLogs).then(() =>
-        reject(new DeterministicBuildError(`Git clone timed out after ${params.timeoutMs}ms`))
-      );
-    }, params.timeoutMs);
-
-    const handleChunk = (chunk: Buffer, isError: boolean) => {
-      for (const line of sanitize(chunk.toString("utf8")).split(/\r?\n/)) {
-        if (line.trim()) pendingLogs.push(params.onLine(line, isError));
-      }
-    };
-
-    child.stdout?.on("data", (d: Buffer) => handleChunk(d, false));
-    child.stderr?.on("data", (d: Buffer) => handleChunk(d, true));
-    child.on("error", (err) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      void Promise.allSettled(pendingLogs).then(() => reject(err));
-    });
-    child.on("close", (code) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      void Promise.allSettled(pendingLogs).then(() => {
-        if (code !== 0) {
-          reject(new DeterministicBuildError(`Git clone exited with status code ${code}`));
-        } else {
-          resolve();
-        }
-      });
+      resolve();
     });
   });
 }
@@ -298,36 +210,26 @@ function buildDockerCommand(params: {
   cpus: string;
   memory: string;
 }): string {
-  const allowedVersions = new Set(["18", "20", "22", "24"]);
-  const safeNode = allowedVersions.has(params.nodeVersion) ? params.nodeVersion : "20";
+  const image = `node:${params.nodeVersion}-alpine`;
+  const mountPath = path.resolve(params.workDir);
   const networkFlag = params.stage === "build" ? "--network=none" : "--network=bridge";
-  const escaped = params.innerCommand.replace(/"/g, '\\"');
+  const escapedInner = params.innerCommand.replace(/'/g, "'\\''");
+
   return [
     "docker run --rm",
-    "--user 1000:1000",
+    networkFlag,
     `--cpus=${params.cpus}`,
     `--memory=${params.memory}`,
     "--pids-limit=256",
-    "--cap-drop=ALL",
-    "--security-opt=no-new-privileges:true",
-    networkFlag,
-    `-v "${params.workDir}:/app"`,
-    "-w /app",
-    `node:${safeNode}-alpine`,
-    `sh -c "${escaped}"`,
+    "--security-opt=no-new-privileges",
+    `-v "${mountPath}:/workspace"`,
+    "-w /workspace",
+    image,
+    `sh -lc '${escapedInner}'`,
   ].join(" ");
 }
 
-export interface ExecuteBuildOptions {
-  strictHttpVerify?: boolean;
-  /** Optional local directory override for self-contained end-to-end tests */
-  localSourceOverrideDir?: string;
-}
-
-export async function executeDeploymentLifecycle(
-  payload: BuildJobPayload,
-  options: ExecuteBuildOptions = {}
-): Promise<{
+export interface BuildExecutionResult {
   status: "ready";
   previewUrl: string;
   productionUrl: string | null;
@@ -335,24 +237,20 @@ export async function executeDeploymentLifecycle(
   sizeBytes: number;
   fileCount: number;
   durationMs: number;
-}> {
-  const { deploymentId, projectId, userId, environment } = payload;
+}
+
+export interface BuildRunnerOptions {
+  /** Override source directory in automated tests */
+  localSourceOverrideDir?: string;
+  /** Enforces live HTTP GET verification against verifyUrl */
+  strictHttpVerify?: boolean;
+}
+
+async function createStateTransitioner(deploymentId: string) {
   const admin = createAdminClient();
-  const logger = new SerializedLogWriter(deploymentId, projectId, userId);
-  const startedAt = Date.now();
-  const workspaceDir = path.join(os.tmpdir(), "qh-builds", deploymentId);
-  const redactTokens: string[] = [];
-
-  const timeoutMs = Number.parseInt(process.env.BUILD_TIMEOUT_MS || "180000", 10);
-  const maxOutputBytes = Number.parseInt(process.env.BUILD_MAX_OUTPUT_BYTES || "52428800", 10);
-  const useDocker = process.env.DOCKER_ISOLATION === "true";
-  const dockerCpus = process.env.BUILD_DOCKER_CPUS?.trim() || "1";
-  const dockerMemory = process.env.BUILD_DOCKER_MEMORY?.trim() || "1g";
-
   let currentStatus: DeploymentStatus = "queued";
 
-  async function transition(next: DeploymentStatus, extraFields?: Record<string, unknown>) {
-    // Check DB cancellation before transitioning forward
+  return async function transition(next: DeploymentStatus, extraFields?: Record<string, unknown>) {
     const { data: latest } = await admin
       .from("deployments")
       .select("status")
@@ -369,41 +267,329 @@ export async function executeDeploymentLifecycle(
       .update({ status: next, ...extraFields })
       .eq("id", deploymentId);
     currentStatus = next;
-  }
+  };
+}
+
+/**
+ * Safe serverless-compatible deployment path strictly for pre-built static HTML/CSS/JS
+ * archives. Executes zero user code and processes static asset extraction in memory.
+ */
+export async function executeStaticPrebuiltDeployment(
+  payload: BuildJobPayload,
+  options: { strictHttpVerify?: boolean; appUrlOverride?: string } = {}
+): Promise<BuildExecutionResult> {
+  const startedAt = Date.now();
+  const admin = createAdminClient();
+  const { deploymentId, projectId, userId, environment } = payload;
+  const logger = new SerializedLogWriter(deploymentId, projectId, userId);
+  const transition = await createStateTransitioner(deploymentId);
+  const maxOutputBytes = Number(process.env.BUILD_MAX_OUTPUT_BYTES || 52_428_800);
 
   try {
-    await transition("initializing", { started_at: new Date().toISOString() });
-    await logger.log(
-      "init",
-      "system",
-      `Initialized isolated build environment (docker=${useDocker}, timeout=${timeoutMs}ms).`
-    );
+    await transition("validating", { started_at: new Date().toISOString() });
+    await logger.log("validate", "system", "Validating pre-built static archive...");
 
-    const { data: project, error: projectErr } = await admin
-      .from("projects")
+    const [{ data: project, error: projErr }, { data: deployment }] = await Promise.all([
+      admin.from("projects").select("*").eq("id", projectId).eq("user_id", userId).single(),
+      admin.from("deployments").select("upload_id").eq("id", deploymentId).single(),
+    ]);
+
+    if (projErr || !project) {
+      throw new DeterministicBuildError("Project configuration not found or unauthorized.");
+    }
+    if (!deployment?.upload_id) {
+      throw new DeterministicBuildError("No uploaded archive is linked to this deployment.");
+    }
+
+    const { data: uploadRow, error: uploadErr } = await admin
+      .from("project_uploads")
       .select("*")
-      .eq("id", projectId)
+      .eq("id", deployment.upload_id)
       .eq("user_id", userId)
       .single();
+
+    if (uploadErr || !uploadRow) {
+      throw new DeterministicBuildError("Uploaded source archive metadata was not found.");
+    }
+
+    const zipBytes = await downloadSourceArchive(
+      uploadRow.storage_provider as StorageProviderType,
+      uploadRow.storage_key
+    );
+    const extracted = extractZipBufferToMap(zipBytes);
+    const validation = validateUploadedProjectFiles(extracted.files);
+
+    if (!validation.valid || validation.uploadKind !== "pre_built_static") {
+      throw new DeterministicBuildError(
+        validation.errors[0] ||
+          "This project requires a source build step and must run in an isolated build worker."
+      );
+    }
+
+    await logger.log(
+      "validate",
+      "info",
+      `Validated static bundle (${extracted.fileCount} files, entry: ${validation.detectedFiles.entryHtmlPath}).`
+    );
+
+    await transition("initializing");
+    await logger.log("init", "system", "Preparing static asset tree (no build script required).");
+
+    const outPrefix =
+      project.output_directory && project.output_directory !== "."
+        ? `${project.output_directory.replace(/^\/+|\/+$/g, "")}/`
+        : validation.recommendedConfig.outputDirectory !== "."
+        ? `${validation.recommendedConfig.outputDirectory.replace(/^\/+|\/+$/g, "")}/`
+        : "";
+
+    const publishFiles = new Map<string, Uint8Array>();
+    for (const [relPath, content] of extracted.files.entries()) {
+      if (outPrefix) {
+        if (relPath.startsWith(outPrefix)) {
+          publishFiles.set(relPath.slice(outPrefix.length), content);
+        }
+      } else {
+        publishFiles.set(relPath, content);
+      }
+    }
+
+    if (publishFiles.size === 0) {
+      throw new DeterministicBuildError(
+        `Publish directory "${project.output_directory}" contains no deployable files.`
+      );
+    }
+
+    await transition("uploading");
+    const artifact = await uploadArtifactMap(projectId, deploymentId, publishFiles, maxOutputBytes);
+    await logger.log(
+      "upload",
+      "info",
+      `Uploaded ${artifact.fileCount} static files (${artifact.sizeBytes} bytes) to ${artifact.provider}.`
+    );
+
+    await transition("deploying");
+    const adapter = resolveHostingProviderAdapter();
+    const appUrl = options.appUrlOverride || getPublicEnv().appUrl;
+    const activation = await adapter.activatePreview({
+      deploymentId,
+      projectId,
+      projectSlug: project.slug,
+      environment,
+      storageProvider: artifact.provider,
+      artifactKey: artifact.artifactKey,
+      artifactSizeBytes: artifact.sizeBytes,
+      appUrl,
+    });
+    await logger.log(
+      "deploy",
+      "info",
+      `Registered static preview via ${adapter.name} -> ${activation.previewUrl}`
+    );
+
+    await transition("verifying");
+    const verification = await adapter.verify({
+      deploymentId,
+      storageProvider: artifact.provider,
+      artifactKey: artifact.artifactKey,
+      verifyUrl: activation.verifyTargetUrl,
+      strictHttp: options.strictHttpVerify,
+    });
+    await logger.log(
+      "verify",
+      "info",
+      verification.httpChecked
+        ? `Verified entry asset (${verification.entryPath}) & HTTP ${verification.httpStatus} in ${verification.latencyMs}ms.`
+        : `Verified static entry asset (${verification.entryPath}) in ${artifact.provider}.`
+    );
+
+    const durationMs = Date.now() - startedAt;
+    const nowIso = new Date().toISOString();
+    await transition("ready", {
+      build_duration_ms: durationMs,
+      finished_at: nowIso,
+      verified_at: nowIso,
+    });
+
+    if (environment === "production") {
+      const promoted = await adapter.promoteProduction({
+        projectId,
+        projectSlug: project.slug,
+        deploymentId,
+        appUrl,
+      });
+      await logger.log(
+        "deploy",
+        "info",
+        `Promoted production deployment ${promoted.activeDeploymentId} (${promoted.productionUrl}).`
+      );
+    }
+
+    await admin.from("resource_usage_events").insert([
+      {
+        user_id: userId,
+        project_id: projectId,
+        deployment_id: deploymentId,
+        metric_type: "storage_bytes",
+        value: artifact.sizeBytes,
+        metadata: { provider: artifact.provider, fileCount: artifact.fileCount },
+      },
+    ]);
+
+    await logger.log(
+      "deploy",
+      "system",
+      `Static deployment READY in ${(durationMs / 1000).toFixed(2)}s.`
+    );
+    await logger.flush();
+
+    return {
+      status: "ready",
+      previewUrl: activation.previewUrl,
+      productionUrl: activation.productionUrl,
+      artifactKey: artifact.artifactKey,
+      sizeBytes: artifact.sizeBytes,
+      fileCount: artifact.fileCount,
+      durationMs,
+    };
+  } catch (err) {
+    const durationMs = Date.now() - startedAt;
+    if (err instanceof BuildCancelledError) {
+      await logger.log("system", "warn", "Deployment cancelled by user.");
+      await logger.flush();
+      throw err;
+    }
+    const msg = err instanceof Error ? err.message : "Static deployment failed";
+    await logger.log("deploy", "error", msg);
+    await logger.flush();
+
+    await admin
+      .from("deployments")
+      .update({
+        status: "failed",
+        error_summary: msg.slice(0, 500),
+        build_duration_ms: durationMs,
+        finished_at: new Date().toISOString(),
+      })
+      .eq("id", deploymentId);
+
+    throw err;
+  }
+}
+
+async function readDirectoryAsFileMap(dir: string, current = dir): Promise<Map<string, Uint8Array>> {
+  const result = new Map<string, Uint8Array>();
+  const entries = await fs.readdir(current, { withFileTypes: true });
+  for (const entry of entries) {
+    if (entry.name === ".git" || entry.name === "node_modules" || entry.isSymbolicLink()) continue;
+    const abs = path.join(current, entry.name);
+    if (entry.isDirectory()) {
+      const sub = await readDirectoryAsFileMap(dir, abs);
+      for (const [k, v] of sub.entries()) result.set(k, v);
+    } else if (entry.isFile()) {
+      const rel = path.relative(dir, abs).replace(/\\/g, "/");
+      result.set(rel, new Uint8Array(await fs.readFile(abs)));
+    }
+  }
+  return result;
+}
+
+/**
+ * Full isolated worker execution lifecycle:
+ * QUEUED -> VALIDATING -> INITIALIZING -> BUILDING -> UPLOADING -> DEPLOYING -> VERIFYING -> READY
+ */
+export async function executeDeploymentLifecycle(
+  payload: BuildJobPayload,
+  options: BuildRunnerOptions = {}
+): Promise<BuildExecutionResult> {
+  const startedAt = Date.now();
+  const admin = createAdminClient();
+  const { deploymentId, projectId, userId, environment } = payload;
+  const logger = new SerializedLogWriter(deploymentId, projectId, userId);
+
+  const workspaceDir = path.join(os.tmpdir(), "quantumhost-builds", deploymentId);
+  const timeoutMs = Number(process.env.BUILD_TIMEOUT_MS || 180_000);
+  const maxOutputBytes = Number(process.env.BUILD_MAX_OUTPUT_BYTES || 52_428_800);
+  const useDocker = process.env.DOCKER_ISOLATION === "true";
+  const dockerCpus = process.env.BUILD_DOCKER_CPUS?.trim() || "1.0";
+  const dockerMemory = process.env.BUILD_DOCKER_MEMORY?.trim() || "1g";
+  const redactTokens: string[] = [];
+
+  const transition = await createStateTransitioner(deploymentId);
+
+  try {
+    // 1. VALIDATING
+    await transition("validating", { started_at: new Date().toISOString() });
+    await logger.log("validate", "system", "Retrieving uploaded source archive for validation...");
+
+    const [{ data: project, error: projectErr }, { data: dep }] = await Promise.all([
+      admin.from("projects").select("*").eq("id", projectId).eq("user_id", userId).single(),
+      admin.from("deployments").select("upload_id").eq("id", deploymentId).single(),
+    ]);
 
     if (projectErr || !project) {
       throw new DeterministicBuildError("Project configuration not found or unauthorized.");
     }
 
-    const { data: dep } = await admin
-      .from("deployments")
-      .select("git_branch, git_commit_sha")
-      .eq("id", deploymentId)
-      .single();
-
-    const branch = dep?.git_branch || project.default_branch;
-
-    // 1. CLONING
-    await transition("cloning");
     await fs.mkdir(workspaceDir, { recursive: true });
-    const repoDir = path.join(workspaceDir, "repo");
+    const sourceDir = path.join(workspaceDir, "source");
 
-    // Clean sanitized environment — excludes control-plane secrets completely
+    if (options.localSourceOverrideDir) {
+      await logger.log("validate", "info", "Loading local source snapshot into isolated sandbox...");
+      await fs.cp(options.localSourceOverrideDir, sourceDir, { recursive: true });
+      const fileMap = await readDirectoryAsFileMap(sourceDir);
+      const validation = validateUploadedProjectFiles(fileMap);
+      if (!validation.valid) {
+        throw new DeterministicBuildError(validation.errors[0] || "Project validation failed.");
+      }
+      await logger.log(
+        "validate",
+        "info",
+        `Validated ${validation.uploadKind} (${validation.detectedFramework}, ${fileMap.size} files).`
+      );
+    } else {
+      if (!dep?.upload_id) {
+        throw new DeterministicBuildError(
+          "No uploaded source archive found for this deployment. Upload a ZIP or folder first."
+        );
+      }
+      const { data: uploadRow, error: uploadErr } = await admin
+        .from("project_uploads")
+        .select("*")
+        .eq("id", dep.upload_id)
+        .eq("user_id", userId)
+        .single();
+
+      if (uploadErr || !uploadRow) {
+        throw new DeterministicBuildError("Linked upload record not found.");
+      }
+
+      const zipBytes = await downloadSourceArchive(
+        uploadRow.storage_provider as StorageProviderType,
+        uploadRow.storage_key
+      );
+      const extracted = await extractZipBufferToDirectory(zipBytes, sourceDir);
+      const validation = validateUploadedProjectFiles(extracted.files);
+      if (!validation.valid) {
+        throw new DeterministicBuildError(validation.errors[0] || "Project validation failed.");
+      }
+      await logger.log(
+        "validate",
+        "info",
+        `Extracted & validated "${uploadRow.original_filename}" (${extracted.fileCount} files, kind=${validation.uploadKind}, framework=${validation.detectedFramework}).`
+      );
+    }
+
+    // 2. INITIALIZING
+    await transition("initializing");
+    await logger.log(
+      "init",
+      "system",
+      `Initialized isolated build sandbox (docker=${useDocker}, timeout=${timeoutMs}ms).`
+    );
+
+    const workDir = resolveSafeSubdir(sourceDir, project.root_directory);
+
+    // Clean sanitized environment — excludes all control-plane secrets
     const minimalSysEnv: NodeJS.ProcessEnv = {
       PATH: process.env.PATH || "",
       HOME: workspaceDir,
@@ -415,69 +601,6 @@ export async function executeDeploymentLifecycle(
       NODE_OPTIONS: "--max-old-space-size=1024",
     };
 
-    if (options.localSourceOverrideDir) {
-      await logger.log("clone", "info", `Copying source snapshot into isolated sandbox...`);
-      await fs.cp(options.localSourceOverrideDir, repoDir, { recursive: true });
-    } else {
-      if (!project.repo_full_name || !isValidRepoFullName(project.repo_full_name)) {
-        throw new DeterministicBuildError("Invalid or missing GitHub repository identifier.");
-      }
-      const safeBranch = sanitizeGitBranchName(branch);
-      let gitCloneUrl = `https://github.com/${project.repo_full_name.trim()}.git`;
-      if (project.github_connection_id) {
-        const { data: conn } = await admin
-          .from("github_connections")
-          .select("id, provider_type, installation_id, encrypted_access_token, token_expires_at")
-          .eq("id", project.github_connection_id)
-          .eq("user_id", userId)
-          .maybeSingle();
-
-        if (conn) {
-          const token = await resolveConnectionToken(conn, async (enc, exp) => {
-            await admin
-              .from("github_connections")
-              .update({ encrypted_access_token: enc, token_expires_at: exp })
-              .eq("id", conn.id);
-          });
-          redactTokens.push(token);
-          gitCloneUrl = `https://x-access-token:${token}@github.com/${project.repo_full_name.trim()}.git`;
-        }
-      }
-
-      await logger.log(
-        "clone",
-        "info",
-        `Cloning ${project.repo_full_name} (branch: ${safeBranch}) into isolated workspace...`
-      );
-      await runGitCloneIsolated({
-        branch: safeBranch,
-        cloneUrl: gitCloneUrl,
-        cwd: workspaceDir,
-        env: minimalSysEnv,
-        timeoutMs: 60_000,
-        redactTokens,
-        onLine: (line, isErr) => logger.log("clone", isErr ? "warn" : "info", line),
-      });
-    }
-
-    const workDir = resolveSafeSubdir(repoDir, project.root_directory);
-
-    // 2. ANALYZING
-    await transition("analyzing");
-    let pkgJsonRaw: string | null = null;
-    try {
-      pkgJsonRaw = await fs.readFile(path.join(workDir, "package.json"), "utf8");
-    } catch {
-      pkgJsonRaw = null;
-    }
-    const detectedPreset = detectFrameworkFromPackageJson(pkgJsonRaw);
-    await logger.log(
-      "analyze",
-      "info",
-      `Framework configured: ${project.framework} (detected package preset: ${detectedPreset.id}, output: ${project.output_directory}).`
-    );
-
-    // Decrypt project env vars strictly for child process buildEnv
     const { data: envRows } = await admin
       .from("project_env_vars")
       .select("key, encrypted_value, environment")
@@ -491,11 +614,11 @@ export async function executeDeploymentLifecycle(
         buildEnv[row.key] = decrypted;
         redactTokens.push(decrypted);
       } catch {
-        await logger.log("analyze", "warn", `Could not decrypt env var ${row.key}; skipping.`);
+        await logger.log("init", "warn", `Could not decrypt env var ${row.key}; skipping.`);
       }
     }
 
-    // 3. BUILDING (Install + Build)
+    // 3. BUILDING (Install + Build when commands are configured)
     if (project.install_command.trim() || project.build_command.trim()) {
       await transition("building");
 
@@ -549,7 +672,11 @@ export async function executeDeploymentLifecycle(
     // 4. UPLOADING
     await transition("uploading");
     const outDir = resolveSafeSubdir(workDir, project.output_directory);
-    await logger.log("upload", "info", `Validating and uploading artifacts from "${project.output_directory}"...`);
+    await logger.log(
+      "upload",
+      "info",
+      `Validating and uploading build artifacts from "${project.output_directory}"...`
+    );
 
     const artifact = await uploadArtifactDirectory(
       projectId,
@@ -563,7 +690,7 @@ export async function executeDeploymentLifecycle(
       `Uploaded ${artifact.fileCount} files (${artifact.sizeBytes} bytes) to ${artifact.provider}.`
     );
 
-    // 5. DEPLOYING (Hosting Provider Adapter Preview Registration)
+    // 5. DEPLOYING
     await transition("deploying");
     const adapter = resolveHostingProviderAdapter();
     const { appUrl } = getPublicEnv();
@@ -583,7 +710,7 @@ export async function executeDeploymentLifecycle(
       `Registered immutable preview via ${adapter.name} -> ${activation.previewUrl}`
     );
 
-    // 6. VERIFYING (verify stored artifacts & preview endpoint BEFORE promoting production)
+    // 6. VERIFYING
     await transition("verifying");
     const verification = await adapter.verify({
       deploymentId,
@@ -600,7 +727,7 @@ export async function executeDeploymentLifecycle(
         : `Verified immutable artifact entry (${verification.entryPath}) in ${artifact.provider}.`
     );
 
-    // 7. READY (mark ready before atomic production pointer promotion)
+    // 7. READY
     const durationMs = Date.now() - startedAt;
     const nowIso = new Date().toISOString();
     await transition("ready", {
@@ -609,7 +736,6 @@ export async function executeDeploymentLifecycle(
       verified_at: nowIso,
     });
 
-    // 8. Promote active production deployment atomically after verified READY state
     if (environment === "production") {
       const promoted = await adapter.promoteProduction({
         projectId,

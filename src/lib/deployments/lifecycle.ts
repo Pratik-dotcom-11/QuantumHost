@@ -8,9 +8,8 @@ export const TERMINAL_DEPLOYMENT_STATES: readonly DeploymentStatus[] = [
 
 export const ACTIVE_DEPLOYMENT_STATES: readonly DeploymentStatus[] = [
   "queued",
+  "validating",
   "initializing",
-  "cloning",
-  "analyzing",
   "building",
   "uploading",
   "deploying",
@@ -18,10 +17,9 @@ export const ACTIVE_DEPLOYMENT_STATES: readonly DeploymentStatus[] = [
 ];
 
 const VALID_TRANSITIONS: Record<DeploymentStatus, readonly DeploymentStatus[]> = {
-  queued: ["initializing", "building", "failed", "cancelled"],
-  initializing: ["cloning", "building", "failed", "cancelled"],
-  cloning: ["analyzing", "building", "failed", "cancelled"],
-  analyzing: ["building", "uploading", "failed", "cancelled"],
+  queued: ["validating", "initializing", "failed", "cancelled"],
+  validating: ["initializing", "uploading", "failed", "cancelled"],
+  initializing: ["building", "uploading", "failed", "cancelled"],
   building: ["uploading", "failed", "cancelled"],
   uploading: ["deploying", "ready", "failed", "cancelled"],
   deploying: ["verifying", "ready", "failed", "cancelled"],

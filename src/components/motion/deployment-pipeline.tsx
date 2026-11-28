@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
-import { CheckCircle2, Cpu, GitBranch, Globe, HardDrive, Loader2, XCircle } from "lucide-react";
+import { CheckCircle2, Cpu, FolderUp, Globe, HardDrive, Loader2, XCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { QH_EASE } from "@/components/motion/tokens";
 import type { DeploymentStatus } from "@/types/database";
@@ -15,8 +15,8 @@ interface StageDef {
 }
 
 const STAGES: StageDef[] = [
-  { id: "source", label: "GitHub Repo", sub: "Commit & Clone", icon: GitBranch },
-  { id: "build", label: "Build Worker", sub: "Analyze & Build", icon: Cpu },
+  { id: "source", label: "Upload & Validate", sub: "Folder or ZIP", icon: FolderUp },
+  { id: "build", label: "Build Worker", sub: "Sandbox Build", icon: Cpu },
   { id: "artifact", label: "Artifact Store", sub: "Object Storage", icon: HardDrive },
   { id: "live", label: "Live Website", sub: "Activate & Verify", icon: Globe },
 ];
@@ -24,10 +24,9 @@ const STAGES: StageDef[] = [
 function resolveStageStates(status: DeploymentStatus | string) {
   switch (status) {
     case "queued":
-    case "initializing":
-    case "cloning":
+    case "validating":
       return { activeIdx: 0, state: "active" as const };
-    case "analyzing":
+    case "initializing":
     case "building":
       return { activeIdx: 1, state: "active" as const };
     case "uploading":

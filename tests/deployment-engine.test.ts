@@ -38,12 +38,11 @@ describe("Phase 5 Deployment Engine & Lifecycle", () => {
     tempDirs.length = 0;
   });
 
-  it("enforces all 11 lifecycle states and valid transitions", () => {
+  it("enforces all 10 lifecycle states and valid transitions", () => {
     expect(ACTIVE_DEPLOYMENT_STATES).toEqual([
       "queued",
+      "validating",
       "initializing",
-      "cloning",
-      "analyzing",
       "building",
       "uploading",
       "deploying",
@@ -53,9 +52,8 @@ describe("Phase 5 Deployment Engine & Lifecycle", () => {
 
     const happyPath: DeploymentStatus[] = [
       "queued",
+      "validating",
       "initializing",
-      "cloning",
-      "analyzing",
       "building",
       "uploading",
       "deploying",

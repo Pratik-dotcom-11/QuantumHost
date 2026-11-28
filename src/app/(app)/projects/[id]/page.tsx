@@ -18,7 +18,7 @@ export default async function ProjectDetailPage({
   const { data: project } = await supabase
     .from("projects")
     .select(
-      "id, name, slug, framework, repo_full_name, repo_url, default_branch, root_directory, install_command, build_command, output_directory, node_version, auto_deploy, active_deployment_id"
+      "id, name, slug, framework, root_directory, install_command, build_command, output_directory, node_version, active_deployment_id"
     )
     .eq("id", id)
     .eq("user_id", user.id)
@@ -32,7 +32,7 @@ export default async function ProjectDetailPage({
     supabase
       .from("deployments")
       .select(
-        "id, deployment_number, status, environment, trigger_source, git_branch, git_commit_sha, git_commit_message, artifact_size_bytes, build_duration_ms, hosting_provider, preview_url, production_url, started_at, finished_at, error_summary, verified_at, created_at"
+        "id, deployment_number, status, environment, trigger_source, upload_id, source_label, artifact_size_bytes, build_duration_ms, hosting_provider, preview_url, production_url, started_at, finished_at, error_summary, verified_at, created_at"
       )
       .eq("project_id", project.id)
       .eq("user_id", user.id)

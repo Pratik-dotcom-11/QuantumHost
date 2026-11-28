@@ -3,7 +3,6 @@ import {
   BookOpen,
   Cpu,
   Database,
-  GitBranch,
   Globe,
   Lock,
   Sparkles,
@@ -33,42 +32,42 @@ const DOC_SECTIONS = [
   {
     id: "lifecycle",
     icon: Terminal,
-    title: "Deployment Lifecycle",
-    file: "docs/DEPLOYMENT_LIFECYCLE.md",
+    title: "Deployment Lifecycle & Guide",
+    file: "docs/DEPLOYMENT_GUIDE.md",
     summary:
-      "9-stage pipeline from GitHub connection and package.json inspection to sandboxed builds, immutable uploads, atomic promotion, and rollbacks.",
+      "Drag-and-drop ZIP/folder extraction, static & framework validation, isolated sandbox builds, immutable uploads, atomic promotion, and rollbacks.",
   },
   {
     id: "database",
     icon: Database,
-    title: "Database Design & RLS",
-    file: "docs/DATABASE_DESIGN.md",
+    title: "Database Schema & RLS",
+    file: "docs/DATABASE_SCHEMA.md",
     summary:
-      "Supabase PostgreSQL 17 ER diagram, foreign-key indexing, monotonic deployment numbering triggers, and strict per-tenant Row Level Security policies.",
+      "Supabase PostgreSQL 17 tables, project_uploads metadata, monotonic deployment numbering triggers, and strict per-tenant Row Level Security policies.",
   },
   {
     id: "security",
     icon: Lock,
     title: "Security Architecture",
-    file: "docs/SECURITY_ARCHITECTURE.md",
+    file: "docs/SECURITY.md",
     summary:
-      "AES-256-GCM secret encryption, X-Hub-Signature-256 webhook verification, worker env sanitization, log redaction, and path-traversal guards.",
+      "Google OAuth with Supabase RLS, Zip-Slip archive traversal guards, AES-256-GCM secret encryption, worker env sanitization, and log redaction.",
   },
   {
-    id: "github",
-    icon: GitBranch,
-    title: "GitHub & Integrations",
-    file: "docs/INTEGRATIONS.md",
+    id: "hosting",
+    icon: Globe,
+    title: "Hosting & Provider Research",
+    file: "docs/PROVIDER_RESEARCH.md",
     summary:
-      "GitHub App RS256 JWT authentication, OAuth/PAT connection modes, Cloudflare R2 S3 endpoints, and Custom Hostnames API integration.",
+      "Provider-independent static hosting across Cloudflare Pages Direct Upload, QuantumHost Edge, Cloudflare R2 / Supabase Storage, and TLS verification.",
   },
   {
-    id: "ai",
+    id: "api",
     icon: Sparkles,
-    title: "AI Build Diagnostics",
-    file: "docs/TECH_STACK.md",
+    title: "REST API & Environment Reference",
+    file: "docs/API_DOCUMENTATION.md",
     summary:
-      "Provider-independent AI diagnostic layer supporting Google Gemini, OpenAI, Anthropic Claude, and custom OpenAI-compatible endpoints.",
+      "Authenticated control-plane endpoints for uploads, deployments, domains, monitoring probes, metered usage, and AI diagnostics.",
   },
 ];
 
@@ -135,25 +134,22 @@ export default function DocsPage() {
                 <Link href="/register" className="text-[#f4ba4a] hover:underline">
                   /register
                 </Link>{" "}
-                or sign in with GitHub.
+                or sign in with Google.
               </li>
               <li>
-                Connect a GitHub account in{" "}
-                <Link href="/settings" className="text-[#f4ba4a] hover:underline">
-                  Account Settings
-                </Link>{" "}
-                using OAuth or a fine-grained Personal Access Token.
-              </li>
-              <li>
-                Import a repository in{" "}
+                Open{" "}
                 <Link href="/projects/new" className="text-[#f4ba4a] hover:underline">
-                  New Project
-                </Link>
-                , inspect its detected framework preset, and add encrypted environment variables.
+                  New Deployment
+                </Link>{" "}
+                and drag-and-drop your frontend project folder or ZIP archive.
               </li>
               <li>
-                Start Redis and the isolated build worker (`npm run worker:dev`) and click{" "}
-                <strong>Deploy Now</strong> to watch live logs stream to completion.
+                Review automated validation &amp; Deploy Intelligence warnings, adjust build settings
+                or encrypted environment variables if needed, and launch deployment.
+              </li>
+              <li>
+                Monitor real-time build logs, receive your verified live URL, and attach custom domains
+                or run uptime health checks.
               </li>
             </ol>
 

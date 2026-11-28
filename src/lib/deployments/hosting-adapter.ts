@@ -1,6 +1,10 @@
 import { isCloudflareConfigured } from "@/lib/hosting/cloudflare";
+import {
+  deployFilesToCloudflarePages,
+  isCloudflarePagesConfigured,
+} from "@/lib/hosting/cloudflare-pages";
 import { buildDeploymentHostingUrls } from "@/lib/hosting/urls";
-import { readArtifactAsset } from "@/lib/storage/artifacts";
+import { readArtifactAsset, readArtifactBundleFiles } from "@/lib/storage/artifacts";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { StorageProviderType } from "@/types/database";
 
@@ -174,10 +178,73 @@ function buildEdgeAdapter(
 export const quantumHostEdgeAdapter = buildEdgeAdapter("quantumhost-edge", false);
 export const cloudflareSaasAdapter = buildEdgeAdapter("cloudflare-saas", true);
 
+export const cloudflarePagesAdapter: HostingProviderAdapter = {
+  name: "cloudflare-pages",
+  supportsCustomHostnameSsl: true,
+
+  async activatePreview(input: HostingActivationInput): Promise<HostingActivationResult> {
+    const admin = createAdminClient();
+    const files = await readArtifactBundleFiles(input.storageProvider, input.artifactKey);
+    const cfDeploy = await deployFilesToCloudflarePages({
+      projectSlug: input.projectSlug,
+      files,
+    });
+
+    const fallbackUrls = buildDeploymentHostingUrls({
+      appUrl: input.appUrl,
+      slug: input.projectSlug,
+      deploymentId: input.deploymentId,
+    });
+
+    const productionUrl =
+      input.environment === "production"
+        ? cfDeploy.aliases[0] || `https://${cfDeploy.projectName}.pages.dev`
+        : null;
+
+    await admin
+      .from("deployments")
+      .update({
+        hosting_provider: "cloudflare-pages",
+        artifact_storage_provider: input.storageProvider,
+        artifact_key: input.artifactKey,
+        artifact_size_bytes: input.artifactSizeBytes,
+        preview_url: cfDeploy.url,
+        production_url: productionUrl ?? fallbackUrls.fallbackProductionUrl,
+      })
+      .eq("id", input.deploymentId);
+
+    return {
+      previewUrl: cfDeploy.url,
+      productionUrl: productionUrl ?? fallbackUrls.fallbackProductionUrl,
+      targetUrl: productionUrl ?? cfDeploy.url,
+      verifyTargetUrl: cfDeploy.url,
+    };
+  },
+
+  async promoteProduction(input) {
+    return cloudflareSaasAdapter.promoteProduction(input);
+  },
+
+  async verify(input) {
+    return cloudflareSaasAdapter.verify({ ...input, strictHttp: true });
+  },
+};
+
 export function resolveHostingProviderAdapter(preferred?: string | null): HostingProviderAdapter {
   const configured = (preferred || process.env.HOSTING_PROVIDER || "").trim().toLowerCase();
+  if (configured === "cloudflare-pages") {
+    if (!isCloudflarePagesConfigured()) {
+      throw new Error(
+        "HOSTING_PROVIDER=cloudflare-pages requires CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN."
+      );
+    }
+    return cloudflarePagesAdapter;
+  }
   if (configured === "cloudflare" || configured === "cloudflare-saas") {
     return cloudflareSaasAdapter;
+  }
+  if (!configured && isCloudflarePagesConfigured() && !isCloudflareConfigured()) {
+    return cloudflarePagesAdapter;
   }
   if (!configured && isCloudflareConfigured()) {
     return cloudflareSaasAdapter;

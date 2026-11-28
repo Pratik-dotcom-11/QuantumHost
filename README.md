@@ -1,64 +1,58 @@
-# QuantumHost
+# QuantumHost — Deploy Beyond Limits
 
-Production-oriented cloud hosting and deployment platform built with Next.js, TypeScript, Tailwind CSS, Supabase (PostgreSQL + Auth + Realtime + Storage), Redis + BullMQ isolated build workers, and a provider-independent AI diagnostics layer.
+Frontend hosting and deployment platform with Netlify-inspired drag-and-drop project/ZIP deployment, Google Authentication (Supabase Auth + RLS), isolated framework builds, immutable artifact storage, custom domain TLS verification, availability monitoring, metered resource usage, and AI deployment diagnostics.
 
-## Architecture Overview
+## Core Platform Capabilities
 
-1. **Control Plane (`src/app`)**:
-   - **Next.js 16 App Router + `src/proxy.ts`**: Session refresh and coarse route protection using `@supabase/ssr` (`getClaims()` on the edge/proxy boundary and `getUser()` in every Server Component and Route Handler).
-   - **Supabase PostgreSQL + RLS (`supabase/migrations/`)**: 12 tables with Row Level Security enabled on every table, indexed foreign keys, monotonic `deployment_number` trigger, automatic `profiles` creation, and `published_routes` synchronization.
-   - **AES-256-GCM Secret Vault (`src/lib/crypto.ts`)**: Encrypts GitHub tokens, project environment variables, webhook secrets, and user AI API keys before database storage.
+1. **Control Plane (`src/app`, `src/proxy.ts`)**:
+   - **Next.js 16 App Router + `src/proxy.ts`**: Edge host routing (`<slug>.<platformDomain>`, `<slug>-d-<id>.<platformDomain>`, custom domains), fast path-scoped auth boundary via `@supabase/ssr` (`getClaims()` / `getUser()`), and static public pages (`/`, `/pricing`, `/docs`).
+   - **Google Authentication (`src/lib/auth/google-provider.ts`, `src/app/auth/callback/route.ts`)**: Sign in with Google OAuth via Supabase Auth + Email/Password fallback, server readiness probe (`/api/auth/google/check`), and safe relative redirect sanitization.
+   - **Supabase PostgreSQL + RLS (`supabase/migrations/`)**: Multi-tenant schema isolated with Row Level Security across `profiles`, `projects`, `project_uploads`, `deployments`, `deployment_logs`, `project_env_vars`, `custom_domains`, `uptime_monitors`, `uptime_checks`, `resource_usage_events`, `ai_configurations`, and `ai_analyses`.
 
-2. **GitHub Integration & Webhooks (`src/lib/github/client.ts`, `src/app/api/webhooks/github/route.ts`)**:
-   - Supports GitHub App installations (`RS256` JWT + installation token minting), GitHub OAuth, and fine-grained/classic Personal Access Tokens.
-   - Inspects `package.json` to auto-detect Next.js, Vite, React (CRA), Astro, Node, or static presets.
-   - Verifies incoming GitHub `push` webhooks using `X-Hub-Signature-256` (`HMAC-SHA256` + `crypto.timingSafeEqual`) before enqueueing builds.
+2. **Drag-and-Drop Folder & ZIP Deployment (`src/components/projects/drag-drop-deploy-zone.tsx`, `src/app/api/uploads/route.ts`)**:
+   - Supports dragging/selecting a **folder** (`webkitdirectory` / recursive `DataTransferItem` scanning, packaged client-side with `fflate`) or uploading a **`.zip` archive** up to 50 MiB.
+   - Automatic wrapper directory unwrapping (`site-dist/index.html` -> `index.html`), Zip-Slip path traversal protection, and zip-bomb bounds (`src/lib/uploads/archive.ts`).
+   - Project classifier (`src/lib/validation/project-validator.ts`) separates `pre_built_static` sites (pure HTML/CSS/JS), `source_code` frontend frameworks (Vite, React, Astro, Next.js static export), and `invalid`/out-of-scope SSR workloads.
 
-3. **Deployment Queue & Isolated Build Worker (`src/lib/queue/bullmq.ts`, `src/lib/worker/build-runner.ts`, `worker/index.ts`)**:
-   - Enqueues deployment jobs to Redis via **BullMQ** (`quantumhost-builds`) with deduplication (`jobId = deploymentId`) and enforced 11-state transitions (`queued` -> `initializing` -> `cloning` -> `analyzing` -> `building` -> `uploading` -> `deploying` -> `verifying` -> `ready` | `failed` | `cancelled`).
-   - Standalone worker executes repositories inside isolated per-deployment temporary directories (`os.tmpdir()/qh-builds/<deploymentId>`), strips platform secrets from child environments, enforces `BUILD_TIMEOUT_MS` process-tree kills and output size quotas, and supports hardened Docker isolation (`DOCKER_ISOLATION=true`).
+3. **Deployment Lifecycle & Build Isolation (`src/lib/deployments/lifecycle.ts`, `src/lib/worker/build-runner.ts`, `worker/index.ts`)**:
+   - Enforces the 10-state machine: `queued` → `validating` → `initializing` → `building` → `uploading` → `deploying` → `verifying` → `ready` (or `failed` / `cancelled`).
+   - **Pre-built static sites** validate and publish safely through object storage without executing user scripts, even when Redis/workers are offline.
+   - **Source-code frameworks (Vite / React)** execute strictly inside isolated Redis/BullMQ worker sandboxes (`npm run worker:dev`, optional `DOCKER_ISOLATION=true`) — never inside Next.js web server routes.
 
-4. **Object Storage, Hosting & Custom Domains (`src/lib/deployments/hosting-adapter.ts`, `src/proxy.ts`, `src/lib/hosting/`)**:
-   - Supports **Cloudflare R2 / AWS S3** (`ARTIFACT_STORAGE_PROVIDER=s3`), **Supabase Storage** (`supabase`), or **Local Object Store** (`local`).
-   - Modular hosting adapters (`quantumhost-edge`, `cloudflare-saas`) serve live production URLs (`https://<slug>.<platformDomain>` / `/sites/<slug>`), unique deployment preview URLs (`https://<slug>-d-<uuid32>.<platformDomain>` / `/d/<deploymentId>`), and verified custom domains with real DNS + TLS/HTTPS verification and verified atomic rollbacks.
+4. **Hosting & Storage Adapters (`src/lib/deployments/hosting-adapter.ts`, `src/lib/storage/artifacts.ts`, `src/lib/hosting/cloudflare-pages.ts`)**:
+   - **Storage**: Cloudflare R2 / AWS S3 (`ARTIFACT_STORAGE_PROVIDER=s3`), Supabase Storage (`supabase`), or local disk (`local`).
+   - **Hosting**: `quantumhost-edge` (`/sites/<slug>`, `/d/<deploymentId>`, custom domain host routing), `cloudflare-saas` (Custom Hostnames + TLS), and `cloudflare-pages` Direct Upload API (`src/lib/hosting/cloudflare-pages.ts`).
 
-5. **Five QuantumHost Product Differentiators**:
-   - **Deploy Intelligence (`/api/projects/[id]/analyze`, `src/lib/intelligence/deploy-analyzer.ts`)**: Pre-deployment static analysis checking framework detection, missing config files, build commands, output directory paths, `.env.example` variable coverage, and dependency warnings.
-   - **Deployment Timeline (`src/components/deployments/deployment-timeline.tsx`)**: Chronological release rail showing commit SHAs, branches, start/end timestamps, durations, artifact sizes, logs, and verified rollback promotion.
-   - **Live Health Monitor (`/monitoring`, `/api/monitoring/check`, `/api/monitoring/cron`)**: On-demand and scheduled HTTP availability probes persisting latency/status history in `uptime_checks`, rendered with availability %, latency sparkline chart, last healthy check, and failure logs.
-   - **Resource Transparency (`/usage`, `/api/usage`, `src/lib/usage/summary.ts`)**: Displays recorded build minutes, artifact storage, origin-metered bandwidth, deployment counts, HTTP requests, and AI tokens with explicit measurement methodology labels.
-   - **Deployment Copilot (`/copilot`, `/api/ai/copilot`, `src/lib/ai/provider.ts`)**: Server-side provider-independent AI assistant (Gemini, OpenAI, Anthropic, or OpenAI-compatible) grounded in logs, configurations, and usage telemetry — never exposes keys to the browser or auto-edits code, and prompts setup cleanly when unconfigured.
+5. **Five Product Differentiators**:
+   - **Deploy Intelligence** (`/api/projects/[id]/analyze`, pre-upload & post-upload readiness reports)
+   - **Deployment Timeline** (Chronological upload/build history + atomic verified rollbacks)
+   - **Live Health Monitor** (`/monitoring`, SSRF-safe availability probing + sparkline history)
+   - **Resource Transparency** (`/usage`, metered build seconds, artifact bytes, HTTP origin traffic)
+   - **Deployment Copilot** (`/copilot`, provider-independent Gemini / OpenAI / Anthropic / custom diagnostics)
 
-## Getting Started
+## Documentation
 
-### 1. Configure Environment Variables
+- [Architecture](docs/ARCHITECTURE.md)
+- [Hosting Provider Research](docs/PROVIDER_RESEARCH.md)
+- [Database Schema](docs/DATABASE_SCHEMA.md)
+- [Environment Variables](docs/ENVIRONMENT_VARIABLES.md)
+- [API Documentation](docs/API_DOCUMENTATION.md)
+- [Deployment Guide](docs/DEPLOYMENT_GUIDE.md)
+- [Security Architecture](docs/SECURITY.md)
+- [Known Limitations](docs/KNOWN_LIMITATIONS.md)
 
-Copy `.env.example` to `.env.local` and configure:
-- `NEXT_PUBLIC_SUPABASE_URL` & `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (already populated for your connected Supabase project)
-- `SUPABASE_SERVICE_ROLE_KEY` (required by the background build worker, incoming GitHub webhooks, and request telemetry)
-- `ENCRYPTION_MASTER_KEY` (64 hex chars / 32 bytes)
-- `REDIS_URL` (e.g. `redis://127.0.0.1:6379`)
+## Quick Start
 
-### 2. Run Redis (for Deployment Queue & Worker)
+```bash
+npm install
+cp .env.example .env.local
+# Fill Supabase URL/keys, ENCRYPTION_MASTER_KEY, and optional Cloudflare / Redis settings
+npm run dev
+```
+
+For full source-code builds (Vite / React uploads that require `npm run build`), also run Redis + the isolated worker:
 
 ```bash
 docker run -d --name quantumhost-redis -p 6379:6379 redis:7-alpine
-```
-
-### 3. Run the Control Plane & Build Worker
-
-```bash
-# Terminal 1: Next.js control plane
-npm run dev
-
-# Terminal 2: Isolated BullMQ build worker
 npm run worker:dev
-```
-
-### 4. Verification Commands
-
-```bash
-npm run typecheck
-npm test
-npm run build
 ```

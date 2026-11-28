@@ -21,7 +21,7 @@ const TIERS = [
     features: [
       "Up to 10 GB artifact storage (Cloudflare R2 free tier)",
       "Unlimited static asset bandwidth",
-      "GitHub App, OAuth & webhook auto-deployments",
+      "Drag-and-drop folder & ZIP deployments",
       "Encrypted environment variables (AES-256-GCM)",
       "Instant atomic rollbacks",
       "BYO AI key (Gemini free tier compatible)",
@@ -57,7 +57,7 @@ const TIERS = [
     features: [
       "Dedicated Firecracker / Cloud Run build pools",
       "Unlimited custom hostnames ($0.10/hostname beyond 100)",
-      "Custom S3/R2 & private GitHub Enterprise Server support",
+      "Custom S3/R2 & Cloudflare Pages Direct Upload adapters",
       "SAML SSO & audit log retention",
       "99.99% uptime SLA",
     ],

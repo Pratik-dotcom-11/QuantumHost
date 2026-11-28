@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Github, Globe, ShieldCheck, Terminal } from "lucide-react";
+import { Globe, Rocket, ShieldCheck, Terminal } from "lucide-react";
 
 export function PublicFooter() {
   return (
@@ -42,11 +42,11 @@ export function PublicFooter() {
                 <ShieldCheck className="h-3.5 w-3.5" />
               </Link>
               <Link
-                href="/settings"
-                aria-label="GitHub integration"
+                href="/projects/new"
+                aria-label="Drag and drop deployments"
                 className="flex h-8 w-8 items-center justify-center rounded-full border border-[#2a231b] bg-[#14110e] text-[#9a9084] transition-colors hover:border-[#d49b4b]/50 hover:text-[#f7f3ec]"
               >
-                <Github className="h-3.5 w-3.5" />
+                <Rocket className="h-3.5 w-3.5" />
               </Link>
             </div>
           </div>

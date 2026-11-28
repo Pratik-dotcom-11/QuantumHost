@@ -2,9 +2,8 @@ import { CheckCircle2, Clock, Loader2, ShieldAlert, XCircle, Ban } from "lucide-
 import { Badge } from "@/components/ui/badge";
 
 const ACTIVE_LABELS: Record<string, string> = {
+  validating: "Validating",
   initializing: "Initializing",
-  cloning: "Cloning",
-  analyzing: "Analyzing",
   building: "Building",
   uploading: "Uploading",
   deploying: "Deploying",

@@ -22,6 +22,10 @@ import { formatRelativeTime } from "@/lib/utils";
 import type { FrameworkType } from "@/types/database";
 import { DeploymentTimeline } from "@/components/deployments/deployment-timeline";
 import { DeployIntelligencePanel } from "@/components/intelligence/deploy-intelligence-panel";
+import {
+  DragDropDeployZone,
+  type UploadedArchiveResponse,
+} from "@/components/projects/drag-drop-deploy-zone";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -36,15 +40,11 @@ interface ProjectRow {
   name: string;
   slug: string;
   framework: string;
-  repo_full_name: string | null;
-  repo_url: string | null;
-  default_branch: string;
   root_directory: string;
   install_command: string;
   build_command: string;
   output_directory: string;
   node_version: string;
-  auto_deploy: boolean;
   active_deployment_id: string | null;
 }
 
@@ -54,9 +54,8 @@ interface DeploymentRow {
   status: string;
   environment: string;
   trigger_source: string;
-  git_branch: string | null;
-  git_commit_sha: string | null;
-  git_commit_message: string | null;
+  upload_id?: string | null;
+  source_label?: string | null;
   artifact_size_bytes: number;
   build_duration_ms: number | null;
   hosting_provider?: string;
@@ -118,13 +117,11 @@ export function ProjectDetailClient({
   // Settings form state
   const [name, setName] = useState(project.name);
   const [framework, setFramework] = useState<FrameworkType>(project.framework as FrameworkType);
-  const [defaultBranch, setDefaultBranch] = useState(project.default_branch);
   const [rootDirectory, setRootDirectory] = useState(project.root_directory);
   const [installCommand, setInstallCommand] = useState(project.install_command);
   const [buildCommand, setBuildCommand] = useState(project.build_command);
   const [outputDirectory, setOutputDirectory] = useState(project.output_directory);
   const [nodeVersion, setNodeVersion] = useState(project.node_version);
-  const [autoDeploy, setAutoDeploy] = useState(project.auto_deploy);
 
   // Env var form state
   const [envKey, setEnvKey] = useState("");
@@ -142,8 +139,8 @@ export function ProjectDetailClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           projectId: project.id,
-          branch: project.default_branch,
           environment: "production",
+          triggerSource: "redeploy",
         }),
       });
       const json = (await res.json()) as {
@@ -237,13 +234,11 @@ export function ProjectDetailClient({
         body: JSON.stringify({
           name,
           framework: rec.framework,
-          defaultBranch,
           rootDirectory,
           installCommand: rec.installCommand,
           buildCommand: rec.buildCommand,
           outputDirectory: rec.outputDirectory,
           nodeVersion: rec.nodeVersion,
-          autoDeploy,
         }),
       });
       const json = (await res.json()) as { project?: ProjectRow; error?: string };
@@ -277,13 +272,11 @@ export function ProjectDetailClient({
         body: JSON.stringify({
           name,
           framework,
-          defaultBranch,
           rootDirectory,
           installCommand,
           buildCommand,
           outputDirectory,
           nodeVersion,
-          autoDeploy,
         }),
       });
       const json = (await res.json()) as { project?: ProjectRow; error?: string };
@@ -372,8 +365,7 @@ export function ProjectDetailClient({
             </span>
           </div>
           <p className="mt-1 font-mono text-xs text-muted-foreground">
-            {project.repo_full_name || "No repository"} · branch {project.default_branch} · route /sites/
-            {project.slug}
+            slug {project.slug} · route /sites/{project.slug}
           </p>
         </div>
 
@@ -454,7 +446,7 @@ export function ProjectDetailClient({
                 return (
                   <>
                     <p className="mt-1 font-mono text-xs text-emerald-300">
-                      #{activeDep.deployment_number} · {activeDep.git_branch || project.default_branch}
+                      #{activeDep.deployment_number} · {activeDep.source_label || activeDep.trigger_source}
                     </p>
                     <p className="mt-1 truncate font-mono text-[11px] text-[#9a9084]">
                       Verified {formatRelativeTime(activeDep.verified_at || activeDep.created_at)}
@@ -514,9 +506,10 @@ export function ProjectDetailClient({
       <Tabs defaultValue="deployments">
         <TabsList>
           <TabsTrigger value="deployments">Timeline ({deployments.length})</TabsTrigger>
+          <TabsTrigger value="upload">Upload New Version</TabsTrigger>
           <TabsTrigger value="intelligence">Deploy Intelligence</TabsTrigger>
           <TabsTrigger value="env">Environment Variables ({envVars.length})</TabsTrigger>
-          <TabsTrigger value="settings">Build & Settings</TabsTrigger>
+          <TabsTrigger value="settings">Build &amp; Settings</TabsTrigger>
         </TabsList>
 
         <TabsContent value="deployments">
@@ -524,16 +517,66 @@ export function ProjectDetailClient({
             <CardHeader>
               <CardTitle>Deployment Timeline</CardTitle>
               <CardDescription>
-                Chronological build history with commit SHAs, timestamps, durations, logs, and verified rollbacks.
+                Chronological upload &amp; build history with timestamps, durations, logs, and verified rollbacks.
               </CardDescription>
             </CardHeader>
             <CardContent>
               <DeploymentTimeline
                 deployments={deployments}
-                defaultBranch={project.default_branch}
                 activeDeploymentId={project.active_deployment_id}
                 rollingBackId={rollingBackId}
                 onRollback={handleRollback}
+              />
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="upload">
+          <Card>
+            <CardHeader>
+              <CardTitle>Upload &amp; Deploy New Version</CardTitle>
+              <CardDescription>
+                Drag and drop a refreshed frontend folder or ZIP archive to deploy directly to this project.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <DragDropDeployZone
+                projectId={project.id}
+                projectName={project.name}
+                compact
+                onUploaded={async (res: UploadedArchiveResponse) => {
+                  const deployRes = await fetch("/api/deployments", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      projectId: project.id,
+                      uploadId: res.upload.id,
+                      environment: "production",
+                      sourceLabel: res.upload.original_filename,
+                      triggerSource: "upload",
+                    }),
+                  });
+                  const json = (await deployRes.json()) as {
+                    deployment?: { id: string };
+                    deploymentId?: string;
+                    error?: string;
+                  };
+                  if (deployRes.ok && json.deployment?.id) {
+                    toast({
+                      title: "Deployment started",
+                      description: `Deploying ${res.upload.original_filename}`,
+                      variant: "success",
+                    });
+                    router.push(`/deployments/${json.deployment.id}`);
+                  } else if (json.deploymentId) {
+                    router.push(`/deployments/${json.deploymentId}`);
+                  } else {
+                    setFeedback({
+                      type: "err",
+                      text: json.error || "Failed to start deployment after upload.",
+                    });
+                  }
+                }}
               />
             </CardContent>
           </Card>
@@ -681,32 +724,21 @@ export function ProjectDetailClient({
           <div className="space-y-6">
             <Card>
               <CardHeader>
-                <CardTitle>Build & Deployment Settings</CardTitle>
+                <CardTitle>Build &amp; Deployment Settings</CardTitle>
                 <CardDescription>
-                  Adjust commands and branch targeting for future builds.
+                  Adjust framework commands and output directory for future uploads.
                 </CardDescription>
               </CardHeader>
               <CardContent>
                 <form onSubmit={handleSaveSettings} className="space-y-4">
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <div className="space-y-1.5">
-                      <Label htmlFor="set-name">Project Name</Label>
-                      <Input
-                        id="set-name"
-                        value={name}
-                        onChange={(e) => setName(e.target.value)}
-                        required
-                      />
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label htmlFor="set-branch">Production Branch</Label>
-                      <Input
-                        id="set-branch"
-                        value={defaultBranch}
-                        onChange={(e) => setDefaultBranch(e.target.value)}
-                        required
-                      />
-                    </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="set-name">Project Name</Label>
+                    <Input
+                      id="set-name"
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      required
+                    />
                   </div>
 
                   <div className="grid gap-4 sm:grid-cols-3">
@@ -773,16 +805,6 @@ export function ProjectDetailClient({
                         required
                       />
                     </div>
-                  </div>
-
-                  <div className="flex items-center justify-between rounded-xl border border-[#26201a] bg-[#0f0c0a] p-3.5">
-                    <div>
-                      <p className="text-sm font-medium">Auto-deploy on Git Push</p>
-                      <p className="text-xs text-muted-foreground">
-                        Trigger builds automatically when push webhooks arrive.
-                      </p>
-                    </div>
-                    <Switch checked={autoDeploy} onCheckedChange={setAutoDeploy} />
                   </div>
 
                   <Button type="submit" disabled={savingSettings}>

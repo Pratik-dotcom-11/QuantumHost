@@ -15,7 +15,7 @@ export default async function DeploymentsPage() {
     supabase
       .from("deployments")
       .select(
-        "id, project_id, deployment_number, status, environment, trigger_source, git_branch, git_commit_message, artifact_size_bytes, build_duration_ms, created_at"
+        "id, project_id, deployment_number, status, environment, trigger_source, source_label, artifact_size_bytes, build_duration_ms, created_at"
       )
       .eq("user_id", user.id)
       .order("created_at", { ascending: false })
@@ -40,7 +40,7 @@ export default async function DeploymentsPage() {
         <EmptyState
           icon={Rocket}
           title="No deployments recorded"
-          description="Open a project and trigger a build or connect a GitHub webhook to start deploying."
+          description="Upload a frontend project folder or ZIP archive to start deploying."
         />
       ) : (
         <Card>
@@ -54,7 +54,7 @@ export default async function DeploymentsPage() {
                 <tr>
                   <th className="pb-3 pr-4">Deployment</th>
                   <th className="pb-3 pr-4">Status</th>
-                  <th className="pb-3 pr-4">Branch</th>
+                  <th className="pb-3 pr-4">Environment</th>
                   <th className="pb-3 pr-4">Duration</th>
                   <th className="pb-3 pr-4">Size</th>
                   <th className="pb-3 pr-4">Created</th>
@@ -77,14 +77,14 @@ export default async function DeploymentsPage() {
                           </span>
                         </Link>
                         <p className="max-w-xs truncate text-xs text-[#9a9084]">
-                          {dep.git_commit_message || dep.trigger_source}
+                          {dep.source_label || dep.trigger_source}
                         </p>
                       </td>
                       <td className="py-3 pr-4">
                         <DeploymentStatusBadge status={dep.status} />
                       </td>
                       <td className="py-3 pr-4 font-mono text-xs text-[#d7cfc3]">
-                        {dep.git_branch || "main"}
+                        {dep.environment}
                       </td>
                       <td className="py-3 pr-4 font-mono text-xs text-[#9a9084]">
                         {formatDuration(dep.build_duration_ms)}

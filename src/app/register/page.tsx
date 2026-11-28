@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertCircle, ArrowLeft, CheckCircle2, Loader2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { GithubAuthButton } from "@/components/auth/github-auth-button";
+import { GoogleAuthButton } from "@/components/auth/google-auth-button";
 import { QuantumLogo } from "@/components/motion/quantum-logo";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -86,7 +86,7 @@ export default function RegisterPage() {
             Create your QuantumHost account
           </CardTitle>
           <CardDescription>
-            Deploy Beyond Limits — provision isolated builds, custom domains, and live telemetry.
+            Deploy Beyond Limits — drag-and-drop builds, live deployment URLs, and telemetry.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -113,7 +113,7 @@ export default function RegisterPage() {
             </div>
           ) : (
             <>
-              <GithubAuthButton
+              <GoogleAuthButton
                 nextPath="/dashboard"
                 disabled={loading}
                 onError={setError}

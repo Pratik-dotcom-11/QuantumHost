@@ -1,19 +1,20 @@
 "use client";
 
 import React, { useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   AlertCircle,
   CheckCircle2,
-  Github,
-  KeyRound,
   Loader2,
   Save,
+  ShieldCheck,
   Sparkles,
   Trash2,
   User,
 } from "lucide-react";
-import { formatRelativeTime } from "@/lib/utils";
+import { createClient } from "@/lib/supabase/client";
 import type { AiProviderType } from "@/types/database";
+import { GoogleAuthButton } from "@/components/auth/google-auth-button";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -22,15 +23,6 @@ import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/components/ui/toast";
-
-interface GitHubConnection {
-  id: string;
-  provider_type: string;
-  github_login: string;
-  installation_id: number | null;
-  scopes: string[];
-  created_at: string;
-}
 
 interface AiConfigView {
   provider: AiProviderType;
@@ -43,26 +35,22 @@ interface AiConfigView {
 
 export function SettingsClient({
   initialProfile,
-  initialConnections,
-  oauthConfigured,
-  appSlug,
+  authProviders,
   initialAiConfig,
   serverAiConfigured,
 }: {
   initialProfile: { email: string; fullName: string; plan: string };
-  initialConnections: GitHubConnection[];
-  oauthConfigured: boolean;
-  appSlug?: string | null;
+  authProviders: string[];
   initialAiConfig: AiConfigView;
   serverAiConfigured: boolean;
 }) {
+  const router = useRouter();
   const { toast } = useToast();
   const [fullName, setFullName] = useState(initialProfile.fullName);
   const [savingProfile, setSavingProfile] = useState(false);
 
-  const [connections, setConnections] = useState(initialConnections);
-  const [patToken, setPatToken] = useState("");
-  const [connectingPat, setConnectingPat] = useState(false);
+  const [deleteConfirm, setDeleteConfirm] = useState("");
+  const [deletingAccount, setDeletingAccount] = useState(false);
 
   const [provider, setProvider] = useState<AiProviderType>(initialAiConfig.provider);
   const [model, setModel] = useState(initialAiConfig.model);
@@ -73,6 +61,8 @@ export function SettingsClient({
   const [savingAi, setSavingAi] = useState(false);
 
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+
+  const googleLinked = authProviders.includes("google");
 
   async function handleSaveProfile(e: React.FormEvent) {
     e.preventDefault();
@@ -101,47 +91,29 @@ export function SettingsClient({
     }
   }
 
-  async function handleConnectPat(e: React.FormEvent) {
+  async function handleDeleteAccount(e: React.FormEvent) {
     e.preventDefault();
-    setFeedback(null);
-    setConnectingPat(true);
-    try {
-      const res = await fetch("/api/github/connections", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          providerType: "pat",
-          accessToken: patToken.trim(),
-        }),
-      });
-      const json = (await res.json()) as { connection?: GitHubConnection; error?: string };
-      if (!res.ok || !json.connection) {
-        throw new Error(json.error || "Failed to connect GitHub token");
-      }
-      setConnections((prev) => [
-        json.connection!,
-        ...prev.filter((c) => c.id !== json.connection!.id),
-      ]);
-      setPatToken("");
-      const msg = `Connected GitHub account @${json.connection.github_login}.`;
-      setFeedback({ type: "ok", text: msg });
-      toast({ title: "GitHub connected", description: msg, variant: "success" });
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : "Failed to connect GitHub";
-      setFeedback({ type: "err", text: msg });
-      toast({ title: "GitHub connection failed", description: msg, variant: "error" });
-    } finally {
-      setConnectingPat(false);
+    if (deleteConfirm.trim() !== initialProfile.email) {
+      setFeedback({ type: "err", text: "Enter your exact email address to confirm account deletion." });
+      return;
     }
-  }
 
-  async function handleDisconnectGitHub(id: string) {
-    const res = await fetch(`/api/github/connections?id=${encodeURIComponent(id)}`, {
-      method: "DELETE",
-    });
-    if (res.ok) {
-      setConnections((prev) => prev.filter((c) => c.id !== id));
-      toast({ title: "GitHub account disconnected", variant: "info" });
+    setDeletingAccount(true);
+    setFeedback(null);
+    try {
+      const res = await fetch("/api/profile", { method: "DELETE" });
+      const json = (await res.json()) as { error?: string };
+      if (!res.ok) throw new Error(json.error || "Failed to delete account");
+      const supabase = createClient();
+      await supabase.auth.signOut().catch(() => undefined);
+      toast({ title: "Account deleted", variant: "info" });
+      router.push("/");
+      router.refresh();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Failed to delete account";
+      setFeedback({ type: "err", text: msg });
+      toast({ title: "Account deletion failed", description: msg, variant: "error" });
+      setDeletingAccount(false);
     }
   }
 
@@ -242,99 +214,41 @@ export function SettingsClient({
         </CardContent>
       </Card>
 
-      {/* GitHub Integrations */}
+      {/* Google Authentication & Session Security */}
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Github className="h-5 w-5 text-[#f4ba4a]" />
-            GitHub Account Connections
-          </CardTitle>
+          <div className="flex items-center justify-between">
+            <CardTitle className="flex items-center gap-2">
+              <ShieldCheck className="h-5 w-5 text-[#f4ba4a]" />
+              Authentication &amp; Identity Providers
+            </CardTitle>
+            <Badge variant={googleLinked ? "success" : "secondary"}>
+              {googleLinked ? "Google Linked" : "Email Session"}
+            </Badge>
+          </div>
           <CardDescription>
-            Connect GitHub via OAuth App or encrypted Personal Access Token (`repo` scope) to
-            import repositories and register push webhooks.
+            QuantumHost uses Supabase Auth with Google OAuth and email/password authentication. All projects and uploads are isolated by Row Level Security.
           </CardDescription>
         </CardHeader>
-        <CardContent className="space-y-6">
-          <div className="flex flex-wrap items-center gap-3">
-            {appSlug ? (
-              <Button asChild size="sm">
-                <a
-                  href={`https://github.com/apps/${appSlug}/installations/new`}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  <Github className="h-4 w-4" />
-                  Install GitHub App
-                </a>
-              </Button>
-            ) : null}
-            {oauthConfigured ? (
-              <Button asChild variant="outline" size="sm">
-                <a href="/api/github/oauth/start">
-                  <Github className="h-4 w-4" />
-                  Authorize via GitHub OAuth
-                </a>
-              </Button>
-            ) : !appSlug ? (
-              <span className="rounded-xl border border-[#26201a] bg-[#0f0c0a] px-3 py-2 text-xs text-[#9a9084]">
-                GitHub OAuth / App env vars not set (`GITHUB_CLIENT_ID` / `GITHUB_APP_SLUG`). Use
-                encrypted Personal Access Token below.
+        <CardContent className="space-y-4">
+          <div className="flex flex-col gap-3 rounded-xl border border-[#26201a] bg-[#0f0c0a] p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="text-sm font-medium text-[#f7f3ec]">Google Authentication</p>
+              <p className="mt-0.5 text-xs text-[#9a9084]">
+                Active providers: {authProviders.join(", ")} · Signed in as {initialProfile.email}
+              </p>
+            </div>
+            {!googleLinked ? (
+              <div className="w-full sm:w-56">
+                <GoogleAuthButton nextPath="/settings" />
+              </div>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/35 bg-emerald-500/12 px-3 py-1 text-xs font-medium text-emerald-300">
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                Verified via Google OAuth
               </span>
-            ) : null}
+            )}
           </div>
-
-          <form onSubmit={handleConnectPat} className="flex flex-col gap-3 sm:flex-row sm:items-end">
-            <div className="flex-1 space-y-1.5">
-              <Label htmlFor="gh-pat">
-                Connect with Personal Access Token (fine-grained or classic)
-              </Label>
-              <Input
-                id="gh-pat"
-                type="password"
-                placeholder="ghp_... or github_pat_..."
-                value={patToken}
-                onChange={(e) => setPatToken(e.target.value)}
-                required
-              />
-            </div>
-            <Button type="submit" disabled={connectingPat}>
-              {connectingPat ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <KeyRound className="h-4 w-4" />
-              )}
-              Verify & Connect
-            </Button>
-          </form>
-
-          {connections.length > 0 ? (
-            <div className="space-y-2.5">
-              {connections.map((conn) => (
-                <div
-                  key={conn.id}
-                  className="flex items-center justify-between rounded-xl border border-[#26201a] bg-[#0f0c0a] px-4 py-3"
-                >
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-medium text-foreground">@{conn.github_login}</span>
-                      <Badge variant="secondary">{conn.provider_type}</Badge>
-                    </div>
-                    <p className="mt-0.5 text-xs text-muted-foreground">
-                      Connected {formatRelativeTime(conn.created_at)}
-                    </p>
-                  </div>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => handleDisconnectGitHub(conn.id)}
-                    aria-label={`Disconnect @${conn.github_login}`}
-                  >
-                    <Trash2 className="h-4 w-4 text-rose-400" />
-                  </Button>
-                </div>
-              ))}
-            </div>
-          ) : null}
         </CardContent>
       </Card>
 
@@ -427,6 +341,47 @@ export function SettingsClient({
             <Button type="submit" disabled={savingAi}>
               {savingAi ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
               Save AI Configuration
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
+
+      {/* Danger Zone: Account Deletion */}
+      <Card className="border-rose-500/30">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-rose-300">
+            <Trash2 className="h-5 w-5" />
+            Delete Account &amp; Workspace
+          </CardTitle>
+          <CardDescription>
+            Permanently remove your QuantumHost profile, projects, uploads, custom domains, and deployment records. This action cannot be undone.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={handleDeleteAccount} className="flex flex-col gap-3 sm:flex-row sm:items-end">
+            <div className="flex-1 space-y-1.5">
+              <Label htmlFor="delete-confirm">
+                Type <span className="font-mono text-[#f7f3ec]">{initialProfile.email}</span> to confirm
+              </Label>
+              <Input
+                id="delete-confirm"
+                placeholder={initialProfile.email}
+                value={deleteConfirm}
+                onChange={(e) => setDeleteConfirm(e.target.value)}
+                required
+              />
+            </div>
+            <Button
+              type="submit"
+              variant="destructive"
+              disabled={deletingAccount || deleteConfirm.trim() !== initialProfile.email}
+            >
+              {deletingAccount ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Trash2 className="h-4 w-4" />
+              )}
+              Delete Account
             </Button>
           </form>
         </CardContent>

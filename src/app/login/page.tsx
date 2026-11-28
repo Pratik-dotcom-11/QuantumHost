@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { AlertCircle, ArrowLeft, Loader2 } from "lucide-react";
 import { sanitizeRelativeRedirectPath } from "@/lib/security/redirect";
 import { createClient } from "@/lib/supabase/client";
-import { GithubAuthButton } from "@/components/auth/github-auth-button";
+import { GoogleAuthButton } from "@/components/auth/google-auth-button";
 import { QuantumLogo } from "@/components/motion/quantum-logo";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -20,25 +20,15 @@ function mapAuthErrorMessage(
   errorDescription?: string | null
 ): string | null {
   if (!rawError && !errorCode && !errorDescription) return null;
-  if (rawError === "github_setup_required") {
-    return "GitHub OAuth is not enabled in your Supabase project yet. Follow the setup guide to enable it.";
-  }
-  if (rawError === "github_invalid_state") {
-    return "GitHub authentication session expired or state mismatch. Please try signing in again.";
-  }
-  if (rawError === "github_email_required") {
-    return "Your GitHub account must have a verified primary email address to sign in.";
+  if (rawError === "google_setup_required") {
+    return "Google OAuth is not enabled in your Supabase project yet. Follow the setup guide to enable it.";
   }
   if (rawError === "auth_callback_failed") {
     return "Authentication callback failed. Please try signing in again.";
   }
-  const descLower = errorDescription?.toLowerCase() ?? "";
-  if (descLower.includes("unable to exchange external code")) {
-    return `Supabase error: "${errorDescription}". Your GitHub Client ID (Ov23li...) worked, but GitHub rejected the Client Secret stored in Supabase. Generate a fresh Client Secret on GitHub (OAuth App -> Generate a new client secret), paste it into Supabase Auth -> Providers -> GitHub -> Client Secret, and click Save.`;
-  }
   if (errorCode === "unexpected_failure" || rawError === "server_error") {
     const detail = errorDescription ? `"${errorDescription}"` : rawError || errorCode;
-    return `Supabase OAuth error (${detail}). Check Supabase Auth -> Providers -> GitHub (Client Secret) and URL Configuration -> Redirect URLs.`;
+    return `Supabase OAuth error (${detail}). Verify Google Cloud Client ID / Secret and Redirect URLs in Supabase Auth.`;
   }
   if (errorDescription) {
     return errorDescription;
@@ -56,7 +46,7 @@ function LoginForm() {
   const initialErrorDesc = searchParams.get("error_description");
   const shouldOpenSetup = Boolean(
     initialError &&
-      (initialError === "github_setup_required" ||
+      (initialError === "google_setup_required" ||
         initialError.toLowerCase().includes("unsupported provider") ||
         initialError.toLowerCase().includes("provider is not enabled"))
   );
@@ -146,7 +136,7 @@ function LoginForm() {
           </div>
           <CardTitle className="text-xl font-medium text-[#f7f3ec]">Sign in to QuantumHost</CardTitle>
           <CardDescription>
-            Deploy Beyond Limits — access your cloud projects and isolated build pipelines.
+            Deploy Beyond Limits — drag, drop, validate, and publish frontend apps in seconds.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -164,7 +154,7 @@ function LoginForm() {
             </div>
           ) : null}
 
-          <GithubAuthButton
+          <GoogleAuthButton
             nextPath={nextPath}
             disabled={loading}
             initialOpenSetup={shouldOpenSetup}

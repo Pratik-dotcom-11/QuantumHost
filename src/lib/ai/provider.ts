@@ -234,7 +234,7 @@ export interface AiCopilotInput {
     deploymentNumber: number;
     status: string;
     environment: string;
-    branch: string | null;
+    sourceLabel: string | null;
     errorSummary: string | null;
     buildDurationMs: number | null;
     artifactSizeBytes: number;
@@ -295,7 +295,7 @@ function buildCopilotPrompt(input: AiCopilotInput): string {
     parts.push(
       "",
       `Deployment #${input.deployment.deploymentNumber} (${input.deployment.status}, ${input.deployment.environment})`,
-      `- Branch: ${input.deployment.branch || "main"}`,
+      `- Upload Source: ${input.deployment.sourceLabel || "Uploaded archive"}`,
       `- Build Duration ms: ${input.deployment.buildDurationMs ?? "null"}`,
       `- Artifact Size bytes: ${input.deployment.artifactSizeBytes}`,
       `- Error Summary: ${input.deployment.errorSummary || "(none)"}`,

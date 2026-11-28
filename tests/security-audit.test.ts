@@ -10,7 +10,7 @@ import {
   resetRateLimitsForTest,
 } from "../src/lib/security/rate-limit";
 import { runHttpProbe } from "../src/lib/monitoring/prober";
-import { sanitizeGitBranchName } from "../src/lib/worker/build-runner";
+import { sanitizeArchiveEntryPath } from "../src/lib/uploads/archive";
 
 describe("Phase 8 Security Audit Verification", () => {
   beforeEach(() => {
@@ -92,14 +92,17 @@ describe("Phase 8 Security Audit Verification", () => {
     expect(res.headers.get("X-RateLimit-Remaining")).toBe("0");
   });
 
-  it("rejects malicious git branch strings to prevent argument or shell injection", () => {
-    expect(sanitizeGitBranchName("main")).toBe("main");
-    expect(sanitizeGitBranchName("release/v1.2.3")).toBe("release/v1.2.3");
-    expect(sanitizeGitBranchName("feature_phase-8")).toBe("feature_phase-8");
+  it("rejects malicious archive entry paths to prevent Zip-Slip traversal", () => {
+    expect(sanitizeArchiveEntryPath("index.html")).toBe("index.html");
+    expect(sanitizeArchiveEntryPath("assets/app.js")).toBe("assets/app.js");
+    expect(sanitizeArchiveEntryPath("src\\styles\\main.css")).toBe("src/styles/main.css");
 
-    expect(() => sanitizeGitBranchName('main" && calc.exe')).toThrow(/Invalid git branch/);
-    expect(() => sanitizeGitBranchName("--upload-pack=evil")).toThrow(/Invalid git branch/);
-    expect(() => sanitizeGitBranchName("main;rm -rf /")).toThrow(/Invalid git branch/);
-    expect(() => sanitizeGitBranchName("feature/../secret")).toThrow(/Invalid git branch/);
+    expect(() => sanitizeArchiveEntryPath("../secret.txt")).toThrow(/Path traversal/);
+    expect(() => sanitizeArchiveEntryPath("assets/../../etc/passwd")).toThrow(/Path traversal/);
+    expect(() => sanitizeArchiveEntryPath("/etc/passwd")).toThrow(/Unsafe archive entry/);
+    expect(() => sanitizeArchiveEntryPath("C:\\Windows\\System32\\cmd.exe")).toThrow(
+      /Unsafe archive entry/
+    );
+    expect(() => sanitizeArchiveEntryPath("foo\0bar.txt")).toThrow(/Unsafe archive entry/);
   });
 });

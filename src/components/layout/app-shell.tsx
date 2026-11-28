@@ -16,6 +16,7 @@ import {
   Rocket,
   Settings,
   Sparkles,
+  UploadCloud,
   X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -32,11 +33,12 @@ interface NavItem {
 
 const NAV_ITEMS: NavItem[] = [
   { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
+  { href: "/projects/new", label: "New Deployment", icon: UploadCloud },
   { href: "/projects", label: "Projects", icon: Boxes },
   { href: "/deployments", label: "Deployments", icon: Rocket },
   { href: "/domains", label: "Domains", icon: Globe },
   { href: "/monitoring", label: "Monitoring", icon: Activity },
-  { href: "/usage", label: "Usage Analytics", icon: BarChart3 },
+  { href: "/usage", label: "Analytics", icon: BarChart3 },
   { href: "/copilot", label: "Deployment Copilot", icon: Sparkles },
   { href: "/settings", label: "Account Settings", icon: Settings },
 ];

@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireApiUser } from "@/lib/auth";
+import { getServerSupabaseServiceKey } from "@/lib/env";
+import { createAdminClient } from "@/lib/supabase/admin";
 import type { Database } from "@/types/database";
 
 const updateProfileSchema = z.object({
@@ -57,4 +59,28 @@ export async function PATCH(request: Request) {
   }
 
   return NextResponse.json({ profile: data });
+}
+
+export async function DELETE() {
+  const { supabase, user, unauthorizedResponse } = await requireApiUser();
+  if (unauthorizedResponse || !user) return unauthorizedResponse!;
+
+  if (!getServerSupabaseServiceKey()) {
+    return NextResponse.json(
+      {
+        error:
+          "Account deletion requires SUPABASE_SERVICE_ROLE_KEY on the server. Contact your workspace administrator.",
+      },
+      { status: 503 }
+    );
+  }
+
+  const admin = createAdminClient();
+  const { error } = await admin.auth.admin.deleteUser(user.id);
+  if (error) {
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+
+  await supabase.auth.signOut().catch(() => undefined);
+  return NextResponse.json({ deleted: true });
 }

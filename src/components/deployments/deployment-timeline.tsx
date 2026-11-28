@@ -5,8 +5,7 @@ import Link from "next/link";
 import {
   ArrowUpRight,
   Clock,
-  GitBranch,
-  GitCommitHorizontal,
+  FileArchive,
   Loader2,
   RotateCcw,
   Terminal,
@@ -21,9 +20,7 @@ export interface TimelineDeploymentItem {
   status: string;
   environment: string;
   trigger_source: string;
-  git_branch: string | null;
-  git_commit_sha: string | null;
-  git_commit_message: string | null;
+  source_label?: string | null;
   artifact_size_bytes: number;
   build_duration_ms: number | null;
   started_at?: string | null;
@@ -42,13 +39,11 @@ function formatIsoClock(iso: string | null | undefined): string {
 
 export function DeploymentTimeline({
   deployments,
-  defaultBranch,
   activeDeploymentId,
   rollingBackId,
   onRollback,
 }: {
   deployments: TimelineDeploymentItem[];
-  defaultBranch: string;
   activeDeploymentId: string | null;
   rollingBackId: string | null;
   onRollback: (deploymentId: string) => void;
@@ -56,7 +51,7 @@ export function DeploymentTimeline({
   if (deployments.length === 0) {
     return (
       <p className="py-6 text-sm text-muted-foreground">
-        No deployments yet. Run Deploy Intelligence or click <strong>Deploy Now</strong> to enqueue your first build.
+        No deployments yet. Upload a new folder or ZIP archive in the <strong>Upload New Version</strong> tab to create your first release.
       </p>
     );
   }
@@ -65,7 +60,6 @@ export function DeploymentTimeline({
     <div className="relative space-y-4 pl-6 before:absolute before:bottom-3 before:left-2.5 before:top-3 before:w-px before:bg-[#2a221b]">
       {deployments.map((dep) => {
         const isActive = activeDeploymentId === dep.id;
-        const shortSha = dep.git_commit_sha ? dep.git_commit_sha.slice(0, 7) : null;
         const dotColor = isActive
           ? "border-[#f4ba4a] bg-[#f4ba4a] shadow-[0_0_10px_rgba(244,186,74,0.6)]"
           : dep.status === "ready"
@@ -103,20 +97,14 @@ export function DeploymentTimeline({
                 </div>
 
                 <p className="truncate text-sm text-[#e7dfd3]">
-                  {dep.git_commit_message || `Triggered via ${dep.trigger_source}`}
+                  {dep.source_label || `Triggered via ${dep.trigger_source}`}
                 </p>
 
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[11px] text-[#9a9084]">
                   <span className="inline-flex items-center gap-1 text-[#d7cfc3]">
-                    <GitBranch className="h-3 w-3 text-[#f4ba4a]" />
-                    {dep.git_branch || defaultBranch}
+                    <FileArchive className="h-3 w-3 text-[#f4ba4a]" />
+                    {dep.trigger_source}
                   </span>
-                  {shortSha ? (
-                    <span className="inline-flex items-center gap-1" title={dep.git_commit_sha ?? undefined}>
-                      <GitCommitHorizontal className="h-3 w-3 text-[#f4ba4a]" />
-                      {shortSha}
-                    </span>
-                  ) : null}
                   <span className="inline-flex items-center gap-1">
                     <Clock className="h-3 w-3" />
                     Start: {formatIsoClock(dep.started_at || dep.created_at)} · End:{" "}

@@ -12,7 +12,7 @@ export const metadata: Metadata = {
     template: "%s | QuantumHost",
   },
   description:
-    "Deploy Beyond Limits. Isolated GitHub builds, immutable artifact delivery, custom DNS verification, and AI failure diagnostics.",
+    "Deploy Beyond Limits. Drag-and-drop frontend hosting, isolated static builds, immutable artifact delivery, custom DNS verification, and AI failure diagnostics.",
 };
 
 export default function RootLayout({

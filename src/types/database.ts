@@ -17,9 +17,8 @@ export type FrameworkType =
 
 export type DeploymentStatus =
   | "queued"
+  | "validating"
   | "initializing"
-  | "cloning"
-  | "analyzing"
   | "building"
   | "uploading"
   | "deploying"
@@ -29,7 +28,9 @@ export type DeploymentStatus =
   | "cancelled";
 
 export type DeploymentEnvironment = "production" | "preview";
-export type TriggerSource = "manual" | "git_push" | "rollback" | "api";
+export type TriggerSource = "upload" | "redeploy" | "rollback" | "api" | "manual";
+export type UploadSourceType = "zip" | "folder";
+export type UploadKind = "pre_built_static" | "source_code" | "invalid";
 export type StorageProviderType = "local" | "s3" | "supabase";
 export type AiProviderType = "gemini" | "openai" | "anthropic" | "openai_compatible";
 
@@ -219,10 +220,6 @@ export interface Database {
           environment: string;
           error_summary: string | null;
           finished_at: string | null;
-          git_author: string | null;
-          git_branch: string | null;
-          git_commit_message: string | null;
-          git_commit_sha: string | null;
           hosting_provider: string;
           id: string;
           job_id: string | null;
@@ -230,10 +227,12 @@ export interface Database {
           production_url: string | null;
           project_id: string;
           rollback_from_deployment_id: string | null;
+          source_label: string | null;
           started_at: string | null;
           status: string;
           trigger_source: string;
           updated_at: string;
+          upload_id: string | null;
           user_id: string;
           verified_at: string | null;
         };
@@ -248,10 +247,6 @@ export interface Database {
           environment?: string;
           error_summary?: string | null;
           finished_at?: string | null;
-          git_author?: string | null;
-          git_branch?: string | null;
-          git_commit_message?: string | null;
-          git_commit_sha?: string | null;
           hosting_provider?: string;
           id?: string;
           job_id?: string | null;
@@ -259,10 +254,12 @@ export interface Database {
           production_url?: string | null;
           project_id: string;
           rollback_from_deployment_id?: string | null;
+          source_label?: string | null;
           started_at?: string | null;
           status?: string;
           trigger_source?: string;
           updated_at?: string;
+          upload_id?: string | null;
           user_id: string;
           verified_at?: string | null;
         };
@@ -277,10 +274,6 @@ export interface Database {
           environment?: string;
           error_summary?: string | null;
           finished_at?: string | null;
-          git_author?: string | null;
-          git_branch?: string | null;
-          git_commit_message?: string | null;
-          git_commit_sha?: string | null;
           hosting_provider?: string;
           id?: string;
           job_id?: string | null;
@@ -288,75 +281,62 @@ export interface Database {
           production_url?: string | null;
           project_id?: string;
           rollback_from_deployment_id?: string | null;
+          source_label?: string | null;
           started_at?: string | null;
           status?: string;
           trigger_source?: string;
           updated_at?: string;
+          upload_id?: string | null;
           user_id?: string;
           verified_at?: string | null;
         };
         Relationships: [];
       };
-      github_webhook_deliveries: {
+      project_uploads: {
         Row: {
-          delivery_id: string;
-          event_type: string;
-          received_at: string;
-          repository_full_name: string | null;
-        };
-        Insert: {
-          delivery_id: string;
-          event_type: string;
-          received_at?: string;
-          repository_full_name?: string | null;
-        };
-        Update: {
-          delivery_id?: string;
-          event_type?: string;
-          received_at?: string;
-          repository_full_name?: string | null;
-        };
-        Relationships: [];
-      };
-      github_connections: {
-        Row: {
+          archive_size_bytes: number;
           created_at: string;
-          encrypted_access_token: string | null;
-          github_login: string;
-          github_user_id: number | null;
+          detected_framework: string;
+          file_count: number;
           id: string;
-          installation_id: number | null;
-          provider_type: string;
-          scopes: string[];
-          token_expires_at: string | null;
-          updated_at: string;
+          original_filename: string;
+          project_id: string;
+          source_type: string;
+          storage_key: string;
+          storage_provider: string;
+          upload_kind: string;
           user_id: string;
+          validation_report: Json;
         };
         Insert: {
+          archive_size_bytes?: number;
           created_at?: string;
-          encrypted_access_token?: string | null;
-          github_login: string;
-          github_user_id?: number | null;
+          detected_framework?: string;
+          file_count?: number;
           id?: string;
-          installation_id?: number | null;
-          provider_type: string;
-          scopes?: string[];
-          token_expires_at?: string | null;
-          updated_at?: string;
+          original_filename: string;
+          project_id: string;
+          source_type: string;
+          storage_key: string;
+          storage_provider: string;
+          upload_kind: string;
           user_id: string;
+          validation_report?: Json;
         };
         Update: {
+          archive_size_bytes?: number;
           created_at?: string;
-          encrypted_access_token?: string | null;
-          github_login?: string;
-          github_user_id?: number | null;
+          detected_framework?: string;
+          file_count?: number;
           id?: string;
-          installation_id?: number | null;
-          provider_type?: string;
-          scopes?: string[];
-          token_expires_at?: string | null;
-          updated_at?: string;
+          original_filename?: string;
+          project_id?: string;
+          source_type?: string;
+          storage_key?: string;
+          storage_provider?: string;
+          upload_kind?: string;
           user_id?: string;
+          validation_report?: Json;
         };
         Relationships: [];
       };
@@ -432,75 +412,51 @@ export interface Database {
       projects: {
         Row: {
           active_deployment_id: string | null;
-          auto_deploy: boolean;
           build_command: string;
           created_at: string;
-          default_branch: string;
           description: string | null;
           framework: string;
-          github_connection_id: string | null;
           id: string;
           install_command: string;
           name: string;
           node_version: string;
           output_directory: string;
-          repo_full_name: string | null;
-          repo_id: number | null;
-          repo_url: string | null;
           root_directory: string;
           slug: string;
           updated_at: string;
           user_id: string;
-          webhook_id: number | null;
-          webhook_secret_encrypted: string | null;
         };
         Insert: {
           active_deployment_id?: string | null;
-          auto_deploy?: boolean;
           build_command?: string;
           created_at?: string;
-          default_branch?: string;
           description?: string | null;
           framework?: string;
-          github_connection_id?: string | null;
           id?: string;
           install_command?: string;
           name: string;
           node_version?: string;
           output_directory?: string;
-          repo_full_name?: string | null;
-          repo_id?: number | null;
-          repo_url?: string | null;
           root_directory?: string;
           slug: string;
           updated_at?: string;
           user_id: string;
-          webhook_id?: number | null;
-          webhook_secret_encrypted?: string | null;
         };
         Update: {
           active_deployment_id?: string | null;
-          auto_deploy?: boolean;
           build_command?: string;
           created_at?: string;
-          default_branch?: string;
           description?: string | null;
           framework?: string;
-          github_connection_id?: string | null;
           id?: string;
           install_command?: string;
           name?: string;
           node_version?: string;
           output_directory?: string;
-          repo_full_name?: string | null;
-          repo_id?: number | null;
-          repo_url?: string | null;
           root_directory?: string;
           slug?: string;
           updated_at?: string;
           user_id?: string;
-          webhook_id?: number | null;
-          webhook_secret_encrypted?: string | null;
         };
         Relationships: [];
       };

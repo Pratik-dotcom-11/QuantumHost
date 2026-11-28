@@ -9,12 +9,10 @@ import { useToast } from "@/components/ui/toast";
 export function QuickDeployButton({
   projectId,
   projectName,
-  branch,
   disabled,
 }: {
   projectId: string;
   projectName: string;
-  branch: string;
   disabled?: boolean;
 }) {
   const router = useRouter();
@@ -29,8 +27,8 @@ export function QuickDeployButton({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           projectId,
-          branch,
           environment: "production",
+          triggerSource: "redeploy",
         }),
       });
       const json = (await res.json()) as {
@@ -53,7 +51,7 @@ export function QuickDeployButton({
 
       toast({
         title: `Queued ${projectName} #${json.deployment?.deployment_number ?? ""}`,
-        description: `Build dispatched to isolated worker for branch ${branch}.`,
+        description: "Redeployment dispatched from latest project bundle.",
         variant: "success",
       });
       if (json.deployment?.id) {

@@ -23,7 +23,7 @@ const copilotMockState = vi.hoisted(() => ({
       deployment_number: 4,
       status: "failed",
       environment: "production",
-      git_branch: "main",
+      source_label: "vite-site.zip",
       error_summary: "vite: command not found",
       build_duration_ms: 4200,
       artifact_size_bytes: 0,

@@ -73,14 +73,16 @@ const BRANDS: EcosystemBrand[] = [
     ),
   },
   {
-    name: "GitHub Apps",
+    name: "Cloudflare Pages",
     renderIcon: () => (
-      <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0" fill="currentColor" aria-hidden="true">
+      <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0" fill="none" aria-hidden="true">
         <path
-          fillRule="evenodd"
-          clipRule="evenodd"
-          d="M12 2.5a9.5 9.5 0 0 0-3 18.52c.48.09.65-.2.65-.45v-1.6c-2.66.58-3.22-1.13-3.22-1.13-.43-1.1-1.06-1.4-1.06-1.4-.87-.59.06-.58.06-.58.96.07 1.46.98 1.46.98.85 1.46 2.24 1.04 2.78.8.09-.62.33-1.04.6-1.28-2.12-.24-4.35-1.06-4.35-4.72 0-1.04.37-1.9.98-2.57-.1-.24-.43-1.22.09-2.54 0 0 .8-.26 2.62.98a9.1 9.1 0 0 1 4.76 0c1.82-1.24 2.62-.98 2.62-.98.52 1.32.19 2.3.09 2.54.61.67.98 1.53.98 2.57 0 3.67-2.23 4.48-4.36 4.71.34.3.65.88.65 1.77v2.62c0 .25.17.55.66.45A9.5 9.5 0 0 0 12 2.5Z"
+          d="M4 6.5h16M4 12h10M4 17.5h13"
+          stroke="currentColor"
+          strokeWidth="1.75"
+          strokeLinecap="round"
         />
+        <circle cx="18.5" cy="12" r="2.25" fill="#f4ba4a" />
       </svg>
     ),
   },

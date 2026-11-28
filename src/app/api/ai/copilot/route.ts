@@ -118,7 +118,7 @@ export async function POST(request: Request) {
       supabase
         .from("deployments")
         .select(
-          "id, project_id, deployment_number, status, environment, git_branch, error_summary, build_duration_ms, artifact_size_bytes"
+          "id, project_id, deployment_number, status, environment, source_label, error_summary, build_duration_ms, artifact_size_bytes"
         )
         .eq("id", parsed.data.deploymentId)
         .eq("user_id", user.id)
@@ -142,7 +142,7 @@ export async function POST(request: Request) {
       deploymentNumber: dep.deployment_number,
       status: dep.status,
       environment: dep.environment,
-      branch: dep.git_branch,
+      sourceLabel: dep.source_label,
       errorSummary: dep.error_summary,
       buildDurationMs: dep.build_duration_ms,
       artifactSizeBytes: dep.artifact_size_bytes,

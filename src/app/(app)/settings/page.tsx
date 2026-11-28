@@ -8,23 +8,24 @@ export const dynamic = "force-dynamic";
 export default async function SettingsPage() {
   const { supabase, user } = await requirePageUser();
 
-  const [{ data: profile }, { data: connections }, { data: aiRow }] = await Promise.all([
+  const [{ data: profile }, { data: aiRow }] = await Promise.all([
     supabase
       .from("profiles")
       .select("email, full_name, plan")
       .eq("id", user.id)
       .maybeSingle(),
     supabase
-      .from("github_connections")
-      .select("id, provider_type, github_login, installation_id, scopes, created_at")
-      .eq("user_id", user.id)
-      .order("created_at", { ascending: false }),
-    supabase
       .from("ai_configurations")
       .select("provider, model, base_url, encrypted_api_key, is_enabled")
       .eq("user_id", user.id)
       .maybeSingle(),
   ]);
+
+  const authProviders = Array.isArray(user.app_metadata?.providers)
+    ? (user.app_metadata.providers as string[])
+    : user.app_metadata?.provider
+    ? [String(user.app_metadata.provider)]
+    : ["email"];
 
   let maskedKey: string | null = null;
   if (aiRow?.encrypted_api_key) {
@@ -42,7 +43,7 @@ export default async function SettingsPage() {
           Account Settings
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Manage your profile, GitHub source integrations, and provider-independent AI credentials.
+          Manage your profile, Google authentication, account security, and AI build diagnostics credentials.
         </p>
       </div>
       <SettingsClient
@@ -51,9 +52,7 @@ export default async function SettingsPage() {
           fullName: profile?.full_name || user.email?.split("@")[0] || "Developer",
           plan: profile?.plan || "developer",
         }}
-        initialConnections={connections ?? []}
-        oauthConfigured={Boolean(process.env.GITHUB_CLIENT_ID && process.env.GITHUB_CLIENT_SECRET)}
-        appSlug={process.env.GITHUB_APP_SLUG?.trim() || null}
+        authProviders={authProviders}
         initialAiConfig={{
           provider: (aiRow?.provider || process.env.AI_PROVIDER || "gemini") as AiProviderType,
           model: aiRow?.model || process.env.AI_MODEL || "gemini-2.5-flash",

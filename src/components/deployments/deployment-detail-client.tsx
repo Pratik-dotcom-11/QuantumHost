@@ -49,9 +49,8 @@ interface DeploymentDetail {
   status: string;
   environment: string;
   trigger_source: string;
-  git_branch: string | null;
-  git_commit_sha: string | null;
-  git_commit_message: string | null;
+  upload_id?: string | null;
+  source_label?: string | null;
   artifact_storage_provider: string | null;
   artifact_size_bytes: number;
   build_duration_ms: number | null;
@@ -235,8 +234,11 @@ export function DeploymentDetailClient({
             ) : null}
           </div>
           <p className="mt-1 text-xs text-[#9a9084]">
-            Branch <span className="font-mono text-[#d7cfc3]">{deployment.git_branch || "main"}</span>{" "}
-            · {deployment.trigger_source} · created {formatRelativeTime(deployment.created_at)}
+            Source{" "}
+            <span className="font-mono text-[#d7cfc3]">
+              {deployment.source_label || deployment.trigger_source}
+            </span>{" "}
+            · {deployment.environment} · created {formatRelativeTime(deployment.created_at)}
           </p>
         </div>
 

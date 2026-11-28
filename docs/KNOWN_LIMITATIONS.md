@@ -1,27 +1,27 @@
-# QuantumHost — Known Limitations & Operational Requirements
+# Known Limitations & Operational Constraints
 
-This document records verified platform constraints, architectural boundaries, and production prerequisites.
+This document transparently lists current architectural boundaries and provider prerequisites.
 
----
+1. **Google OAuth Requires Supabase Provider Activation**:
+   - The application implements full Google OAuth UI, server readiness checks (`/api/auth/google/check`), and PKCE `/auth/callback` handling, but Supabase projects have Google OAuth disabled by default until you supply Google Cloud Console OAuth credentials in **Supabase Dashboard → Authentication → Providers → Google**. Until enabled, users can sign in with Email/Password or follow the interactive Google OAuth setup dialog shown in `/login` and `/register`.
 
-## 1. Hosting & Runtime Scope
-- **Static Websites & Exported Frontends Only**: QuantumHost's hosting layer (`Cloudflare R2 / Workers`, `Supabase Storage`, and `/sites/[slug]`) serves static HTML, CSS, JavaScript, and asset bundles (`HTML/CSS/JS`, `Vite`, `React`, `Astro`, and `Next.js` configured with `output: 'export'`). Persistent server-side Node.js SSR processes, Next.js custom Edge API routes inside tenant apps, Python/Docker web services, and WebSocket servers are not supported on the current static-edge hosting adapter.
-- **No Unconfigured Wildcard URLs**: Subdomain URLs of the form `https://<slug>.quantumhost.app` require configuring `NEXT_PUBLIC_PLATFORM_DOMAIN` with matching wildcard DNS (`*.quantumhost.app`) and TLS termination. When `NEXT_PUBLIC_PLATFORM_DOMAIN` is unset, QuantumHost issues working `<appUrl>/sites/<slug>` and `<appUrl>/d/<deploymentId>` routes directly on the active host.
+2. **Database Migration Execution**:
+   - Schema changes live in [`supabase/migrations/202611280007_rebuild_upload_platform.sql`](../supabase/migrations/202611280007_rebuild_upload_platform.sql). Ensure this migration is applied to your Supabase project so `project_uploads`, `deployments.upload_id`, `deployments.source_label`, the `validating` status constraint, and the `uploads` storage bucket exist.
 
-## 2. Asynchronous Worker & Build Infrastructure Prerequisites
-- **Separate Worker Process Required for Real Builds**: Triggering deployments from `/api/deployments` or `/api/webhooks/github` requires a running **Redis** instance (`REDIS_URL`), `SUPABASE_SERVICE_ROLE_KEY`, `ENCRYPTION_MASTER_KEY`, and at least one separate **BullMQ Build Worker** process (`npm run worker:start` / `worker/Dockerfile`). Running only the Next.js control plane on Vercel will enqueue jobs to Redis (or fail with HTTP `503` if Redis is unreachable) without executing builds.
-- **Container Sandbox Isolation (`DOCKER_ISOLATION=true`)**: Process-level workspace isolation (`os.tmpdir()/qh-builds/<deploymentId>`), sanitized child `env`, timeouts, and output quotas work natively, but strict kernel/cgroup CPU, memory, PID, and `--network=none` build isolation requires a Docker-capable Linux host with `DOCKER_ISOLATION=true`.
-- **Worker `git clone` with Installation Tokens**: Private repository clones embed the short-lived GitHub access token in the `https://x-access-token:<token>@github.com/...` URL passed to `git` (`shell: false`). While tokens are short-lived and scrubbed from logs, multi-tenant high-security deployments should isolate builds in ephemeral containers/VMs so process arguments are invisible to sibling tenants.
+3. **Static & Client-Rendered Scope vs. Server-Side Rendering (SSR)**:
+   - QuantumHost targets static HTML/CSS/JS websites and client-rendered SPA/static builds (`Vite`, `React`, `Astro` static output, `Next.js` with `output: 'export'`).
+   - Frameworks requiring a persistent Node.js server runtime (`Next.js` SSR/Server Actions, `Express`, `Fastify`, `@remix-run/node`) are explicitly rejected during validation with an explanatory message.
 
-## 3. Vercel Deployment & Serverless Constraints
-- **Vercel Hobby Plan Cron Limit**: `vercel.json` schedules `/api/monitoring/cron` daily (`0 0 * * *`) to stay compatible with Vercel Hobby plans (which reject more-than-once-daily crons). High-frequency checks (1–15 minutes) require either Vercel Pro or calling `GET /api/monitoring/cron` with `Authorization: Bearer $CRON_SECRET` from an external scheduler (such as GitHub Actions).
-- **In-Memory API Rate Limiter**: `src/lib/security/rate-limit.ts` uses an in-memory per-process sliding window. In multi-instance serverless environments (e.g., Vercel Functions), rate limit counters are local per warm instance rather than globally shared; switch this helper to Redis-backed counters when scaling horizontally.
-- **Local Artifact Provider on Serverless**: `ARTIFACT_STORAGE_PROVIDER=local` writes files to `.quantumhost-storage` on local disk and is intended strictly for single-node local development. Production deployments on Vercel + remote workers **must** configure `ARTIFACT_STORAGE_PROVIDER=s3` (Cloudflare R2 / AWS S3) or `supabase` so both the build worker and web serving routes read from shared object storage.
+4. **Source-Code Framework Builds Require a Running Worker**:
+   - Pure **pre-built static HTML/CSS/JS** uploads publish directly on deploy with zero build runner needed (works serverless on Vercel + Supabase Storage).
+   - **Source-code uploads** (`Vite` / `React` source requiring `npm ci` + `npm run build`) require an active Redis instance (`REDIS_URL`) and the isolated BullMQ worker (`npm run worker:dev`) — serverless HTTP routes intentionally refuse to run untrusted package installs or builds on the web server.
 
-## 4. Custom Domains, SSL & AI Integration
-- **Custom Domain TLS Verification**: Without `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ZONE_ID` (Cloudflare for SaaS Custom Hostnames), QuantumHost can verify DNS `TXT`/`CNAME` records and probe existing external TLS certificates (`tls.connect`), but cannot mint new edge certificates automatically. `ssl_status` will remain `"pending"` or `"provisioning"` until an active valid TLS certificate is served over HTTPS.
-- **Pre-Deployment Intelligence Scope**: `analyzeDeployReadiness()` performs static inspection of root config files, `package.json`, scripts, and `.env.example` variable names. It highlights likely issues before build, but cannot predict all runtime errors, transitive npm registry outages, or private code compilation errors.
-- **AI Copilot Requires External API Key**: Neither `POST /api/ai/diagnose` nor `POST /api/ai/copilot` falls back to synthetic answers when `AI_API_KEY` (and per-user `ai_configurations.encrypted_api_key`) is unset. Copilot suggestions are strictly read-only advisories and never modify files or execute commands automatically.
+5. **Browser Folder Upload Support**:
+   - Dragging a folder uses Chromium/Firefox/Safari `webkitGetAsEntry()` or `<input webkitdirectory>`. Some mobile or locked-down browsers omit directory entries; QuantumHost automatically highlights `.zip` file upload alongside folder selection as a universal fallback.
 
-## 5. Supabase Auth Security Setting
-- **Leaked Password Protection**: Supabase Security Advisor reported `auth_leaked_password_protection` is disabled on project `ufmfbsrthpjahrnawirg`. Enable HaveIBeenPwned password checking in the Supabase Dashboard (**Authentication -> Providers / Attack Protection**) before opening public registration.
+6. **Cloudflare Pages & Custom Hostname Prerequisites**:
+   - Using `HOSTING_PROVIDER=cloudflare-pages` requires `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` with `Cloudflare Pages: Edit`. Direct Upload imposes Cloudflare's 25 MiB single-file limit and 20,000 files-per-deployment limit.
+   - Cloudflare for SaaS custom domain TLS automation requires an active domain zone on Cloudflare (`CLOUDFLARE_ZONE_ID`).
+
+7. **Bandwidth Telemetry Methodology**:
+   - `/sites/[slug]` accurately meters every origin-served response byte into `resource_usage_events`. When an external CDN layer caches static responses at the edge, CDN-only cache hits are not double-counted into origin metrics.

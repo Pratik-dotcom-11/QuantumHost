@@ -3,18 +3,18 @@ import { z } from "zod";
 import { requireApiUser } from "@/lib/auth";
 import { resolveHostingProviderAdapter } from "@/lib/deployments/hosting-adapter";
 import { resolveRequestAppUrl } from "@/lib/env";
-import { getLatestCommit, resolveConnectionToken } from "@/lib/github/client";
 import { buildDeploymentHostingUrls } from "@/lib/hosting/urls";
 import { enqueueBuildJob } from "@/lib/queue/bullmq";
 import { checkRateLimit, rateLimitExceededResponse } from "@/lib/security/rate-limit";
 import { invalidUuidResponse, isValidUuid } from "@/lib/security/validation";
+import { executeStaticPrebuiltDeployment } from "@/lib/worker/build-runner";
 
 const createDeploymentSchema = z.object({
   projectId: z.string().uuid(),
-  branch: z.string().min(1).max(100).optional(),
+  uploadId: z.string().uuid().optional(),
   environment: z.enum(["production", "preview"]).default("production"),
-  commitSha: z.string().max(64).optional(),
-  commitMessage: z.string().max(240).optional(),
+  sourceLabel: z.string().max(240).optional(),
+  triggerSource: z.enum(["upload", "redeploy", "api", "manual"]).default("upload"),
 });
 
 export async function GET(request: Request) {
@@ -30,7 +30,7 @@ export async function GET(request: Request) {
   let query = supabase
     .from("deployments")
     .select(
-      "id, project_id, deployment_number, status, environment, trigger_source, git_branch, git_commit_sha, git_commit_message, git_author, artifact_storage_provider, artifact_size_bytes, preview_url, build_duration_ms, error_summary, rollback_from_deployment_id, started_at, finished_at, created_at"
+      "id, project_id, upload_id, deployment_number, status, environment, trigger_source, source_label, artifact_storage_provider, artifact_size_bytes, preview_url, production_url, build_duration_ms, error_summary, rollback_from_deployment_id, started_at, finished_at, created_at"
     )
     .eq("user_id", user.id)
     .order("created_at", { ascending: false })
@@ -72,7 +72,7 @@ export async function POST(request: Request) {
 
   const { data: project } = await supabase
     .from("projects")
-    .select("id, slug, default_branch, repo_full_name, github_connection_id")
+    .select("id, slug, name, framework, install_command, build_command, output_directory")
     .eq("id", parsed.data.projectId)
     .eq("user_id", user.id)
     .maybeSingle();
@@ -81,58 +81,46 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Project not found" }, { status: 404 });
   }
 
-  if (!project.repo_full_name) {
+  const uploadQuery = supabase
+    .from("project_uploads")
+    .select("id, original_filename, source_type, upload_kind, detected_framework, file_count")
+    .eq("project_id", project.id)
+    .eq("user_id", user.id);
+
+  const { data: targetUpload } = parsed.data.uploadId
+    ? await uploadQuery.eq("id", parsed.data.uploadId).maybeSingle()
+    : await uploadQuery.order("created_at", { ascending: false }).limit(1).maybeSingle();
+
+  if (!targetUpload) {
     return NextResponse.json(
-      { error: "Project does not have a GitHub repository configured." },
+      { error: "No uploaded folder or ZIP archive found for this project. Upload files first." },
       { status: 400 }
     );
   }
 
-  const branch = parsed.data.branch?.trim() || project.default_branch;
-
-  let resolvedCommitSha = parsed.data.commitSha ?? null;
-  let resolvedCommitMessage = parsed.data.commitMessage ?? null;
-  let resolvedAuthor = user.email ?? "developer";
-
-  if (!resolvedCommitSha) {
-    try {
-      let token: string | null = null;
-      if (project.github_connection_id) {
-        const { data: conn } = await supabase
-          .from("github_connections")
-          .select("id, provider_type, installation_id, encrypted_access_token, token_expires_at")
-          .eq("id", project.github_connection_id)
-          .eq("user_id", user.id)
-          .maybeSingle();
-        if (conn) {
-          token = await resolveConnectionToken(conn);
-        }
-      }
-      const commit = await getLatestCommit(token, project.repo_full_name, branch);
-      if (commit) {
-        resolvedCommitSha = commit.sha;
-        resolvedCommitMessage = resolvedCommitMessage ?? commit.message;
-        resolvedAuthor = commit.authorLogin || commit.authorName || resolvedAuthor;
-      }
-    } catch {
-      // Fall back gracefully if commit lookup is unavailable
-    }
+  if (targetUpload.upload_kind === "invalid") {
+    return NextResponse.json(
+      { error: "Selected upload failed validation and cannot be deployed." },
+      { status: 422 }
+    );
   }
+
+  const sourceLabel =
+    parsed.data.sourceLabel?.trim() ||
+    `${targetUpload.source_type === "folder" ? "Folder" : "ZIP"}: ${targetUpload.original_filename}`;
 
   const { data: deployment, error: insertError } = await supabase
     .from("deployments")
     .insert({
       project_id: project.id,
       user_id: user.id,
+      upload_id: targetUpload.id,
       status: "queued",
       environment: parsed.data.environment,
-      trigger_source: "manual",
-      git_branch: branch,
-      git_commit_sha: resolvedCommitSha,
-      git_commit_message: resolvedCommitMessage ?? `Manual deployment of ${branch}`,
-      git_author: resolvedAuthor,
+      trigger_source: parsed.data.uploadId ? parsed.data.triggerSource : "redeploy",
+      source_label: sourceLabel,
     })
-    .select("id, deployment_number, status, environment, git_branch, created_at")
+    .select("id, deployment_number, status, environment, source_label, upload_id, created_at")
     .single();
 
   if (insertError || !deployment) {
@@ -170,8 +158,13 @@ export async function POST(request: Request) {
     seq: 1,
     level: "system",
     stage: "queue",
-    message: `Queued ${parsed.data.environment} deployment #${deployment.deployment_number} for branch "${branch}".`,
+    message: `Queued ${parsed.data.environment} deployment #${deployment.deployment_number} (${sourceLabel}).`,
   });
+
+  const isPrebuiltStatic =
+    targetUpload.upload_kind === "pre_built_static" &&
+    !project.install_command.trim() &&
+    !project.build_command.trim();
 
   try {
     const jobId = await enqueueBuildJob({
@@ -188,10 +181,44 @@ export async function POST(request: Request) {
       .eq("user_id", user.id);
 
     return NextResponse.json(
-      { deployment: { ...deployment, preview_url: previewUrl, job_id: jobId } },
+      { deployment: { ...deployment, preview_url: previewUrl, production_url: productionUrl, job_id: jobId } },
       { status: 201 }
     );
   } catch (err) {
+    // Pure static HTML/CSS/JS archives have no build step and execute zero user code,
+    // so they can safely deploy directly via object storage + verification if Redis is offline.
+    if (isPrebuiltStatic) {
+      try {
+        const result = await executeStaticPrebuiltDeployment(
+          {
+            deploymentId: deployment.id,
+            projectId: project.id,
+            userId: user.id,
+            environment: parsed.data.environment,
+          },
+          { appUrlOverride: appUrl }
+        );
+
+        return NextResponse.json(
+          {
+            deployment: {
+              ...deployment,
+              status: result.status,
+              preview_url: result.previewUrl,
+              production_url: result.productionUrl,
+              artifact_size_bytes: result.sizeBytes,
+              build_duration_ms: result.durationMs,
+            },
+          },
+          { status: 201 }
+        );
+      } catch (staticErr) {
+        const msg =
+          staticErr instanceof Error ? staticErr.message : "Static deployment execution failed";
+        return NextResponse.json({ error: msg, deploymentId: deployment.id }, { status: 500 });
+      }
+    }
+
     const errorMessage =
       err instanceof Error ? err.message : "Failed to enqueue deployment job";
 
@@ -216,7 +243,12 @@ export async function POST(request: Request) {
     });
 
     return NextResponse.json(
-      { error: errorMessage, deploymentId: deployment.id },
+      {
+        error:
+          "Source builds (Vite/React) require Redis & the isolated build worker (`npm run worker:dev`). Upload a pre-built static folder/ZIP (e.g. `dist/`) or start Redis + worker.",
+        details: errorMessage,
+        deploymentId: deployment.id,
+      },
       { status: 503 }
     );
   }

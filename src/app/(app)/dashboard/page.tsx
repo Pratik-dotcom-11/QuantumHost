@@ -6,7 +6,6 @@ import {
   CheckCircle2,
   Clock,
   Cpu,
-  GitBranch,
   Globe,
   Plus,
   Rocket,
@@ -40,19 +39,16 @@ export default async function DashboardPage() {
     { data: domains },
     { data: monitors },
     { data: usageEvents },
-    { data: githubConnections },
   ] = await Promise.all([
     supabase
       .from("projects")
-      .select(
-        "id, name, slug, framework, repo_full_name, default_branch, active_deployment_id, updated_at"
-      )
+      .select("id, name, slug, framework, active_deployment_id, updated_at")
       .eq("user_id", user.id)
       .order("updated_at", { ascending: false }),
     supabase
       .from("deployments")
       .select(
-        "id, project_id, deployment_number, status, environment, trigger_source, git_branch, git_commit_message, build_duration_ms, production_url, created_at"
+        "id, project_id, deployment_number, status, environment, trigger_source, source_label, build_duration_ms, production_url, created_at"
       )
       .eq("user_id", user.id)
       .order("created_at", { ascending: false })
@@ -70,10 +66,6 @@ export default async function DashboardPage() {
       .select("metric_type, value")
       .eq("user_id", user.id)
       .limit(1000),
-    supabase
-      .from("github_connections")
-      .select("id, github_login, provider_type")
-      .eq("user_id", user.id),
   ]);
 
   const projectList = projects ?? [];
@@ -128,14 +120,6 @@ export default async function DashboardPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
-          {!githubConnections?.length ? (
-            <Button asChild variant="outline" size="sm">
-              <Link href="/settings">
-                <GitBranch className="h-4 w-4" />
-                Connect GitHub
-              </Link>
-            </Button>
-          ) : null}
           <Button asChild variant="outline" size="sm">
             <Link href="/monitoring">
               <Activity className="h-4 w-4" />
@@ -145,7 +129,7 @@ export default async function DashboardPage() {
           <Button asChild size="sm">
             <Link href="/projects/new">
               <Plus className="h-4 w-4" />
-              Import Project
+              Deploy Project
             </Link>
           </Button>
         </div>
@@ -356,7 +340,7 @@ export default async function DashboardPage() {
             <div>
               <CardTitle>Projects &amp; Quick Deployment Actions</CardTitle>
               <CardDescription>
-                Trigger isolated builds, inspect live routes, or configure repositories
+                Upload new frontend bundles, trigger redeployments, or inspect live routes
               </CardDescription>
             </div>
             <Button asChild variant="ghost" size="sm">
@@ -368,10 +352,10 @@ export default async function DashboardPage() {
               <EmptyState
                 icon={Boxes}
                 title="No projects yet"
-                description="Import a GitHub repository to unlock one-click deployments, build logs, and uptime checks."
+                description="Drag and drop a frontend project folder or ZIP archive to unlock live edge URLs, build logs, and uptime checks."
                 action={
                   <Button asChild size="sm">
-                    <Link href="/projects/new">Import Repository</Link>
+                    <Link href="/projects/new">Deploy Project</Link>
                   </Button>
                 }
               />
@@ -417,8 +401,7 @@ export default async function DashboardPage() {
                           ) : null}
                         </div>
                         <p className="mt-1 truncate font-mono text-xs text-[#9a9084]">
-                          {project.repo_full_name || "No repository linked"} ·{" "}
-                          {project.default_branch} ·{" "}
+                          {project.slug} ·{" "}
                           {verifiedSslDomain
                             ? `${verifiedSslDomain.domain} (TLS active)`
                             : project.active_deployment_id
@@ -431,8 +414,7 @@ export default async function DashboardPage() {
                         <QuickDeployButton
                           projectId={project.id}
                           projectName={project.name}
-                          branch={project.default_branch}
-                          disabled={!project.repo_full_name}
+                          disabled={deploymentList.every((d) => d.project_id !== project.id)}
                         />
                         {project.active_deployment_id ? (
                           <Button asChild variant="outline" size="sm">
@@ -466,7 +448,7 @@ export default async function DashboardPage() {
               <EmptyState
                 icon={Rocket}
                 title="No deployment activity yet"
-                description="Deploy a project or push to a webhook-enabled branch to stream real-time activity here."
+                description="Upload a frontend folder or ZIP bundle to stream real-time deployment activity here."
               />
             ) : (
               <div className="space-y-2.5">
@@ -488,7 +470,7 @@ export default async function DashboardPage() {
                           </span>
                         </div>
                         <p className="mt-0.5 truncate font-mono text-[11px] text-[#9a9084]">
-                          {dep.git_branch || "main"} · {formatDuration(dep.build_duration_ms)} ·{" "}
+                          {dep.source_label || dep.trigger_source} · {formatDuration(dep.build_duration_ms)} ·{" "}
                           {formatRelativeTime(dep.created_at)}
                         </p>
                       </div>
@@ -507,8 +489,8 @@ export default async function DashboardPage() {
         <CardHeader>
           <CardTitle>Platform Services</CardTitle>
           <CardDescription>
-            Quick access to domains ({domains?.length ?? 0}), GitHub accounts (
-            {githubConnections?.length ?? 0}), and monitoring ({monitorList.length})
+            Quick access to domains ({domains?.length ?? 0}), drag-and-drop uploads, and monitoring (
+            {monitorList.length})
           </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-3 sm:grid-cols-3">
@@ -544,11 +526,11 @@ export default async function DashboardPage() {
             href="/settings"
             className="flex items-center gap-3 rounded-xl border border-[#26201a] bg-[#0f0c0a] p-3.5 transition-colors hover:border-[#d49b4b]/45"
           >
-            <GitBranch className="h-5 w-5 text-[#f4ba4a]" />
+            <Rocket className="h-5 w-5 text-[#f4ba4a]" />
             <div>
-              <p className="text-sm font-medium text-[#f7f3ec]">GitHub &amp; AI Settings</p>
+              <p className="text-sm font-medium text-[#f7f3ec]">Account &amp; AI Settings</p>
               <p className="text-xs text-[#9a9084]">
-                Manage repository tokens &amp; LLM credentials
+                Manage profile, Google sign-in, &amp; LLM credentials
               </p>
             </div>
           </Link>

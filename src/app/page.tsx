@@ -4,7 +4,7 @@ import {
   ArrowRight,
   Cpu,
   Database,
-  GitBranch,
+  FolderUp,
   Globe,
   HardDrive,
   Layers,
@@ -93,7 +93,7 @@ export default function LandingPage() {
             <div className="rounded-2xl border border-[#26201a] bg-[#14110e] p-5 sm:p-6">
               <StaggerGroup className="grid grid-cols-1 gap-3 sm:grid-cols-2" stagger={0.05}>
                 {[
-                  { icon: GitBranch, label: "GitHub App & OAuth", sub: "Signed webhook triggers" },
+                  { icon: FolderUp, label: "Drag & Drop Deploy", sub: "Folder & ZIP uploads" },
                   { icon: Layers, label: "BullMQ Job Queue", sub: "Redis-backed build orchestration" },
                   { icon: Terminal, label: "Sandboxed Workers", sub: "Platform secrets stripped" },
                   { icon: HardDrive, label: "Immutable Storage", sub: "Cloudflare R2 & instant rollback" },
@@ -199,8 +199,8 @@ export default function LandingPage() {
               Deploy Beyond Limits.
             </h2>
             <p className="text-xs leading-relaxed text-[#a89e91] sm:text-sm">
-              Connect a GitHub repository, configure encrypted environment variables, and ship your
-              first immutable deployment in seconds.
+              Drag and drop a project folder or ZIP archive, configure encrypted environment
+              variables, and ship your first immutable frontend deployment in seconds.
             </p>
             <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
               <AuthAwareCtaButton
