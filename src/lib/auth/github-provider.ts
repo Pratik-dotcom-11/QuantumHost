@@ -7,6 +7,8 @@ export interface GitHubAuthStatus {
   directConfigured: boolean;
   hasGitHubClientCredentials: boolean;
   hasServiceRoleKey: boolean;
+  detectedIssue?: "provider_not_enabled" | "invalid_client_id" | null;
+  detectedClientId?: string | null;
   supabaseProjectId: string;
   supabaseCallbackUrl: string;
   directCallbackUrl: string;
@@ -25,7 +27,6 @@ export function extractSupabaseProjectId(supabaseUrl: string): string {
   try {
     const url = new URL(supabaseUrl);
     const hostname = url.hostname;
-    // e.g. "ufmfbsrthpjahrnawirg.supabase.co" -> "ufmfbsrthpjahrnawirg"
     const parts = hostname.split(".");
     if (parts.length >= 3 && parts[1] === "supabase" && parts[2] === "co") {
       return parts[0] || "unknown-project";
@@ -45,17 +46,24 @@ export function getSupabaseCallbackUrl(supabaseUrl: string): string {
   }
 }
 
+export function isValidGitHubOAuthClientId(clientId: string): boolean {
+  const trimmed = clientId.trim();
+  if (!trimmed || trimmed.length < 10) return false;
+  if (trimmed.includes("@") || /\s/.test(trimmed)) return false;
+  return /^[a-zA-Z0-9._-]+$/.test(trimmed);
+}
+
 /**
- * Checks whether Supabase GoTrue has GitHub OAuth provider enabled.
- * When GitHub provider is disabled, GoTrue responds with HTTP 400:
- * {"code":400,"error_code":"validation_failed","msg":"Unsupported provider: provider is not enabled"}
- *
- * When GitHub provider is enabled, GoTrue responds with HTTP 302/303 redirect
- * to https://github.com/login/oauth/authorize?...
+ * Checks whether Supabase GoTrue has GitHub OAuth provider enabled with a valid Client ID.
+ * - If GoTrue returns HTTP 400 (`Unsupported provider`), provider is disabled.
+ * - If GoTrue returns HTTP 302 to GitHub with an email/malformed `client_id`,
+ *   intercept it before redirecting the user to GitHub's 404 page.
  */
-export async function probeSupabaseGitHubProvider(
-  supabaseUrl: string
-): Promise<{ enabled: boolean; errorDetail?: string }> {
+export async function probeSupabaseGitHubProvider(supabaseUrl: string): Promise<{
+  enabled: boolean;
+  errorDetail?: string;
+  detectedClientId?: string;
+}> {
   try {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 4000);
@@ -80,13 +88,24 @@ export async function probeSupabaseGitHubProvider(
     }
 
     const location = response.headers.get("location");
-    if (
-      response.status === 302 ||
-      response.status === 303 ||
-      response.status === 307 ||
-      response.status === 200 ||
-      Boolean(location && location.includes("github.com/login/oauth/authorize"))
-    ) {
+    if (location && location.includes("github.com/login/oauth/authorize")) {
+      try {
+        const authorizeUrl = new URL(location);
+        const clientId = authorizeUrl.searchParams.get("client_id")?.trim() ?? "";
+        if (!isValidGitHubOAuthClientId(clientId)) {
+          return {
+            enabled: false,
+            errorDetail: "invalid_client_id",
+            detectedClientId: clientId,
+          };
+        }
+      } catch {
+        return { enabled: false, errorDetail: "invalid_authorize_url" };
+      }
+      return { enabled: true };
+    }
+
+    if (response.status === 302 || response.status === 303 || response.status === 307 || response.status === 200) {
       return { enabled: true };
     }
 
@@ -119,10 +138,10 @@ export async function checkGitHubAuthStatus(
   );
   const hasServiceRoleKey = Boolean(getServerSupabaseServiceKey());
 
-  // Direct OAuth login bridge requires both GitHub OAuth App credentials and Supabase Service Role Key
   const directConfigured = hasGitHubClientCredentials && hasServiceRoleKey;
 
-  const { enabled: supabaseConfigured } = await probeSupabaseGitHubProvider(supabaseUrl);
+  const probe = await probeSupabaseGitHubProvider(supabaseUrl);
+  const supabaseConfigured = probe.enabled;
 
   const configured = supabaseConfigured || directConfigured;
   let mode: "supabase" | "direct" | "unconfigured" = "unconfigured";
@@ -132,12 +151,21 @@ export async function checkGitHubAuthStatus(
     mode = "direct";
   }
 
+  let detectedIssue: GitHubAuthStatus["detectedIssue"] = null;
   let message = "GitHub sign-in is ready.";
+
   if (!configured) {
-    if (hasGitHubClientCredentials && !hasServiceRoleKey) {
+    if (probe.errorDetail === "invalid_client_id") {
+      detectedIssue = "invalid_client_id";
+      message = probe.detectedClientId
+        ? `GitHub returned 404 because Supabase's GitHub Client ID is set to "${probe.detectedClientId}" instead of a GitHub OAuth App Client ID (looks like Ov23li... or 20-char hex — do not use your email address).`
+        : "GitHub returned 404 because Supabase's GitHub Client ID is missing or invalid.";
+    } else if (hasGitHubClientCredentials && !hasServiceRoleKey) {
+      detectedIssue = "provider_not_enabled";
       message =
         "GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET are set, but SUPABASE_SERVICE_ROLE_KEY is missing for direct login. Either add SUPABASE_SERVICE_ROLE_KEY or enable GitHub in your Supabase Dashboard.";
     } else {
+      detectedIssue = "provider_not_enabled";
       message =
         "GitHub authentication is not enabled yet in your Supabase project (HTTP 400: Unsupported provider). Enable GitHub under Authentication -> Providers in your Supabase Dashboard.";
     }
@@ -150,6 +178,8 @@ export async function checkGitHubAuthStatus(
     directConfigured,
     hasGitHubClientCredentials,
     hasServiceRoleKey,
+    detectedIssue,
+    detectedClientId: probe.detectedClientId ?? null,
     supabaseProjectId: projectId,
     supabaseCallbackUrl,
     directCallbackUrl,

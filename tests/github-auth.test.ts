@@ -67,12 +67,12 @@ describe("GitHub Authentication Provider Resolution", () => {
     );
   });
 
-  it("detects enabled Supabase GitHub provider when GoTrue returns 302 redirect", async () => {
+  it("detects enabled Supabase GitHub provider when GoTrue returns 302 with valid Client ID", async () => {
     globalThis.fetch = vi.fn().mockResolvedValue(
       new Response(null, {
         status: 302,
         headers: {
-          Location: "https://github.com/login/oauth/authorize?client_id=abc",
+          Location: "https://github.com/login/oauth/authorize?client_id=Ov23liAbCdEf12345678",
         },
       })
     );
@@ -84,6 +84,29 @@ describe("GitHub Authentication Provider Resolution", () => {
     expect(status.configured).toBe(true);
     expect(status.mode).toBe("supabase");
     expect(status.supabaseConfigured).toBe(true);
+  });
+
+  it("intercepts Supabase 302 redirects containing an email/invalid Client ID before GitHub 404", async () => {
+    globalThis.fetch = vi.fn().mockResolvedValue(
+      new Response(null, {
+        status: 302,
+        headers: {
+          Location:
+            "https://github.com/login/oauth/authorize?client_id=pratikg870%40gmail.com&response_type=code",
+        },
+      })
+    );
+
+    const probe = await probeSupabaseGitHubProvider("https://ufmfbsrthpjahrnawirg.supabase.co");
+    expect(probe.enabled).toBe(false);
+    expect(probe.errorDetail).toBe("invalid_client_id");
+    expect(probe.detectedClientId).toBe("pratikg870@gmail.com");
+
+    const status = await checkGitHubAuthStatus(true);
+    expect(status.configured).toBe(false);
+    expect(status.detectedIssue).toBe("invalid_client_id");
+    expect(status.detectedClientId).toBe("pratikg870@gmail.com");
+    expect(status.message).toContain("pratikg870@gmail.com");
   });
 
   it("activates direct OAuth bridge only when GitHub credentials and Supabase service key are present", async () => {

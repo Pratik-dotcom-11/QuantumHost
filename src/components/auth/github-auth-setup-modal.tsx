@@ -111,6 +111,15 @@ export function GithubAuthSetupModal({
             <p className="text-[11px] text-amber-200/80">
               Project ID:{" "}
               <code className="break-all rounded bg-black/40 px-1.5 py-0.5">{projectId}</code>
+              {status?.detectedClientId ? (
+                <>
+                  {" "}
+                  &bull; Current Client ID:{" "}
+                  <code className="break-all rounded bg-rose-500/20 px-1.5 py-0.5 text-rose-200">
+                    {status.detectedClientId}
+                  </code>
+                </>
+              ) : null}
             </p>
           </div>
         </div>
@@ -187,8 +196,10 @@ export function GithubAuthSetupModal({
                       Supabase Authentication &rarr; Providers &rarr; GitHub
                       <ExternalLink className="h-3 w-3 shrink-0" />
                     </a>
-                    , toggle <strong>GitHub enabled</strong> ON, paste your Client ID &amp; Client
-                    Secret, and click <strong>Save</strong>.
+                    , toggle <strong>GitHub enabled</strong> ON, paste the GitHub OAuth App{" "}
+                    <strong>Client ID</strong> (e.g. <code className="text-[#f4ba4a]">Ov23li...</code>
+                    , <em>not</em> your GitHub email) and <strong>Client Secret</strong>, then click{" "}
+                    <strong>Save</strong>.
                   </span>
                 </div>
               </li>

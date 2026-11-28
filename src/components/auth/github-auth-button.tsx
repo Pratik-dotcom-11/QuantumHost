@@ -66,7 +66,9 @@ export function GithubAuthButton({
           setBusy(false);
           if (forceFresh) {
             setRetryFeedback(
-              `Checked at ${new Date().toLocaleTimeString()}: GitHub OAuth is still disabled in Supabase. Save Client ID & Secret in Supabase Dashboard first.`
+              status.detectedIssue === "invalid_client_id"
+                ? `Checked at ${new Date().toLocaleTimeString()}: ${status.message}`
+                : `Checked at ${new Date().toLocaleTimeString()}: GitHub OAuth is still disabled in Supabase. Save Client ID & Secret in Supabase Dashboard first.`
             );
           }
           setSetupModalOpen(true);
