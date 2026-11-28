@@ -32,11 +32,13 @@ function mapAuthErrorMessage(
   if (rawError === "auth_callback_failed") {
     return "Authentication callback failed. Please try signing in again.";
   }
-  if (
-    errorCode === "unexpected_failure" ||
-    errorDescription?.toLowerCase().includes("unable to exchange external code")
-  ) {
-    return "GitHub OAuth code exchange failed on Supabase (unexpected_failure). Verify that the GitHub Client Secret saved in Supabase Auth → Providers → GitHub matches your GitHub OAuth App (generate a fresh secret if unsure) and add your app URL to Supabase Redirect URLs.";
+  const descLower = errorDescription?.toLowerCase() ?? "";
+  if (descLower.includes("unable to exchange external code")) {
+    return `Supabase error: "${errorDescription}". Your GitHub Client ID (Ov23li...) worked, but GitHub rejected the Client Secret stored in Supabase. Generate a fresh Client Secret on GitHub (OAuth App -> Generate a new client secret), paste it into Supabase Auth -> Providers -> GitHub -> Client Secret, and click Save.`;
+  }
+  if (errorCode === "unexpected_failure" || rawError === "server_error") {
+    const detail = errorDescription ? `"${errorDescription}"` : rawError || errorCode;
+    return `Supabase OAuth error (${detail}). Check Supabase Auth -> Providers -> GitHub (Client Secret) and URL Configuration -> Redirect URLs.`;
   }
   if (errorDescription) {
     return errorDescription;
