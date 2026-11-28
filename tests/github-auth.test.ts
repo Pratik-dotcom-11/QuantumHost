@@ -109,6 +109,28 @@ describe("GitHub Authentication Provider Resolution", () => {
     expect(status.message).toContain("pratikg870@gmail.com");
   });
 
+  it("intercepts Supabase 302 redirects when Supabase Project ID is mistakenly used as Client ID", async () => {
+    globalThis.fetch = vi.fn().mockResolvedValue(
+      new Response(null, {
+        status: 302,
+        headers: {
+          Location:
+            "https://github.com/login/oauth/authorize?client_id=ufmfbsrthpjahrnawirg&response_type=code",
+        },
+      })
+    );
+
+    const probe = await probeSupabaseGitHubProvider("https://ufmfbsrthpjahrnawirg.supabase.co");
+    expect(probe.enabled).toBe(false);
+    expect(probe.errorDetail).toBe("invalid_client_id");
+    expect(probe.detectedClientId).toBe("ufmfbsrthpjahrnawirg");
+
+    const status = await checkGitHubAuthStatus(true);
+    expect(status.configured).toBe(false);
+    expect(status.detectedIssue).toBe("invalid_client_id");
+    expect(status.message).toContain("Supabase Project ID");
+  });
+
   it("activates direct OAuth bridge only when GitHub credentials and Supabase service key are present", async () => {
     globalThis.fetch = vi.fn().mockResolvedValue(
       new Response(

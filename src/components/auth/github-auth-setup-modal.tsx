@@ -57,7 +57,6 @@ export function GithubAuthSetupModal({
     "https://supabase.com/dashboard/project/ufmfbsrthpjahrnawirg/auth/providers";
   const githubNewAppUrl =
     status?.instructions.githubNewAppUrl || "https://github.com/settings/applications/new";
-  const projectId = status?.supabaseProjectId || "ufmfbsrthpjahrnawirg";
 
   async function handleCopy(text: string, field: "supabase" | "direct") {
     try {
@@ -108,19 +107,16 @@ export function GithubAuthSetupModal({
               {status?.message ||
                 "Supabase returned: Unsupported provider: provider is not enabled."}
             </p>
-            <p className="text-[11px] text-amber-200/80">
-              Project ID:{" "}
-              <code className="break-all rounded bg-black/40 px-1.5 py-0.5">{projectId}</code>
-              {status?.detectedClientId ? (
-                <>
-                  {" "}
-                  &bull; Current Client ID:{" "}
-                  <code className="break-all rounded bg-rose-500/20 px-1.5 py-0.5 text-rose-200">
-                    {status.detectedClientId}
-                  </code>
-                </>
-              ) : null}
-            </p>
+            {status?.detectedClientId ? (
+              <p className="text-[11px] text-rose-200/90">
+                Invalid Client ID currently saved in Supabase:{" "}
+                <code className="break-all rounded bg-rose-500/25 px-1.5 py-0.5 text-rose-100">
+                  {status.detectedClientId}
+                </code>{" "}
+                (replace this with the <code className="text-[#f4ba4a]">Ov23li...</code> Client ID
+                from GitHub Step 1 below)
+              </p>
+            ) : null}
           </div>
         </div>
 
@@ -147,17 +143,18 @@ export function GithubAuthSetupModal({
                 <span className="shrink-0 font-semibold text-[#f4ba4a]">1.</span>
                 <div className="min-w-0 flex-1 space-y-1.5">
                   <span className="block break-words">
-                    Create a{" "}
+                    Open{" "}
                     <a
                       href={githubNewAppUrl}
                       target="_blank"
                       rel="noreferrer"
                       className="inline-flex items-center gap-1 font-medium text-[#f4ba4a] hover:underline"
                     >
-                      GitHub OAuth App
+                      GitHub &rarr; New OAuth App
                       <ExternalLink className="h-3 w-3 shrink-0" />
-                    </a>{" "}
-                    and paste this exact Authorization callback URL:
+                    </a>
+                    , enter this Authorization callback URL, click <strong>Register application</strong>,
+                    then click <strong>Generate a new client secret</strong>:
                   </span>
                   <div className="flex min-w-0 items-center gap-2 rounded-lg border border-[#2a231b] bg-[#14110e] px-2.5 py-1.5 font-mono text-[11px] text-[#f7f3ec]">
                     <span className="min-w-0 flex-1 truncate select-all">{supabaseCallbackUrl}</span>
@@ -196,9 +193,10 @@ export function GithubAuthSetupModal({
                       Supabase Authentication &rarr; Providers &rarr; GitHub
                       <ExternalLink className="h-3 w-3 shrink-0" />
                     </a>
-                    , toggle <strong>GitHub enabled</strong> ON, paste the GitHub OAuth App{" "}
-                    <strong>Client ID</strong> (e.g. <code className="text-[#f4ba4a]">Ov23li...</code>
-                    , <em>not</em> your GitHub email) and <strong>Client Secret</strong>, then click{" "}
+                    , toggle <strong>GitHub enabled</strong> ON, paste the{" "}
+                    <strong>Client ID</strong> from GitHub (starts with{" "}
+                    <code className="text-[#f4ba4a]">Ov23li...</code>, <em>never</em> your email or
+                    Supabase URL) and the <strong>Client Secret</strong>, then click{" "}
                     <strong>Save</strong>.
                   </span>
                 </div>

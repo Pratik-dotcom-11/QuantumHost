@@ -46,11 +46,27 @@ export function getSupabaseCallbackUrl(supabaseUrl: string): string {
   }
 }
 
-export function isValidGitHubOAuthClientId(clientId: string): boolean {
+export function isValidGitHubOAuthClientId(
+  clientId: string,
+  supabaseProjectId?: string
+): boolean {
   const trimmed = clientId.trim();
-  if (!trimmed || trimmed.length < 10) return false;
+  if (!trimmed || trimmed.length < 16) return false;
   if (trimmed.includes("@") || /\s/.test(trimmed)) return false;
-  return /^[a-zA-Z0-9._-]+$/.test(trimmed);
+  if (supabaseProjectId && trimmed.toLowerCase() === supabaseProjectId.toLowerCase()) {
+    return false;
+  }
+
+  // Real GitHub Client IDs strictly match:
+  // - Modern GitHub OAuth Apps: Ov23li... (starts with Ov + >=16 alphanumeric chars)
+  // - GitHub Apps: Iv1.xxxxxxxxxxxxxxxx or Iv23...
+  // - Legacy GitHub OAuth Apps: 20-char hex
+  return (
+    /^Ov[0-9a-zA-Z]{16,}$/.test(trimmed) ||
+    /^Iv[0-9]+\.[0-9a-fA-F]{16,}$/.test(trimmed) ||
+    /^Iv[0-9a-zA-Z]{16,}$/.test(trimmed) ||
+    /^[0-9a-f]{20}$/i.test(trimmed)
+  );
 }
 
 /**
@@ -92,7 +108,8 @@ export async function probeSupabaseGitHubProvider(supabaseUrl: string): Promise<
       try {
         const authorizeUrl = new URL(location);
         const clientId = authorizeUrl.searchParams.get("client_id")?.trim() ?? "";
-        if (!isValidGitHubOAuthClientId(clientId)) {
+        const projectId = extractSupabaseProjectId(supabaseUrl);
+        if (!isValidGitHubOAuthClientId(clientId, projectId)) {
           return {
             enabled: false,
             errorDetail: "invalid_client_id",
@@ -157,9 +174,13 @@ export async function checkGitHubAuthStatus(
   if (!configured) {
     if (probe.errorDetail === "invalid_client_id") {
       detectedIssue = "invalid_client_id";
-      message = probe.detectedClientId
-        ? `GitHub returned 404 because Supabase's GitHub Client ID is set to "${probe.detectedClientId}" instead of a GitHub OAuth App Client ID (looks like Ov23li... or 20-char hex — do not use your email address).`
-        : "GitHub returned 404 because Supabase's GitHub Client ID is missing or invalid.";
+      if (probe.detectedClientId && probe.detectedClientId.toLowerCase() === projectId.toLowerCase()) {
+        message = `GitHub returned 404 because Supabase's GitHub Client ID is set to "${probe.detectedClientId}" (your Supabase Project ID). You must register a GitHub OAuth App first and paste its GitHub Client ID (starts with Ov23li...) instead.`;
+      } else {
+        message = probe.detectedClientId
+          ? `GitHub returned 404 because Supabase's GitHub Client ID is set to "${probe.detectedClientId}" instead of a GitHub OAuth App Client ID (starts with Ov23li... or 20-char hex).`
+          : "GitHub returned 404 because Supabase's GitHub Client ID is missing or invalid.";
+      }
     } else if (hasGitHubClientCredentials && !hasServiceRoleKey) {
       detectedIssue = "provider_not_enabled";
       message =
