@@ -99,6 +99,42 @@ export async function proxy(request: NextRequest) {
     return hostRewrite;
   }
 
+  const { pathname, searchParams } = request.nextUrl;
+
+  // If Supabase OAuth redirected an error to Site URL "/", forward it cleanly to /login
+  if (pathname === "/" && (searchParams.has("error") || searchParams.has("error_code"))) {
+    const loginUrl = new URL("/login", request.url);
+    for (const key of ["error", "error_code", "error_description"]) {
+      const val = searchParams.get(key);
+      if (val) loginUrl.searchParams.set(key, val);
+    }
+    return NextResponse.redirect(loginUrl);
+  }
+
+  const isProtected = PROTECTED_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
+  );
+  const isAuthPage = AUTH_PAGES.includes(pathname);
+
+  // Skip Supabase client initialization & JWT verification on public routes (keeps /, /pricing, /docs fast)
+  if (!isProtected && !isAuthPage) {
+    return NextResponse.next();
+  }
+
+  const hasSupabaseCookie = request.cookies
+    .getAll()
+    .some((cookie) => cookie.name.startsWith("sb-"));
+
+  if (isProtected && !hasSupabaseCookie) {
+    const loginUrl = new URL("/login", request.url);
+    loginUrl.searchParams.set("next", pathname);
+    return NextResponse.redirect(loginUrl);
+  }
+
+  if (isAuthPage && !hasSupabaseCookie) {
+    return NextResponse.next();
+  }
+
   let supabaseResponse = NextResponse.next({ request });
   const { supabaseUrl, supabasePublishableKey } = getPublicEnv();
 
@@ -119,14 +155,9 @@ export async function proxy(request: NextRequest) {
     },
   });
 
-  // Refresh auth token and verify JWT claims locally
+  // Refresh auth token and verify JWT claims
   const { data } = await supabase.auth.getClaims();
   const hasClaims = Boolean(data?.claims?.sub);
-  const { pathname } = request.nextUrl;
-
-  const isProtected = PROTECTED_PREFIXES.some(
-    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
-  );
 
   if (isProtected && !hasClaims) {
     const loginUrl = new URL("/login", request.url);
@@ -134,7 +165,7 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
-  if (AUTH_PAGES.includes(pathname) && hasClaims) {
+  if (isAuthPage && hasClaims) {
     return NextResponse.redirect(new URL("/dashboard", request.url));
   }
 

@@ -11,6 +11,7 @@ import {
   useTransform,
 } from "framer-motion";
 import { ArrowUp, ArrowUpRight, ChevronRight, FileCode2, Sparkles, User } from "lucide-react";
+import { useClientAuth } from "@/lib/supabase/use-client-auth";
 import { QH_EASE } from "@/components/motion/tokens";
 
 interface Scenario {
@@ -74,7 +75,12 @@ export const pipeline = {
   },
 ];
 
-export function WorkbenchShowcase({ isAuthenticated }: { isAuthenticated: boolean }) {
+export function WorkbenchShowcase({
+  isAuthenticated: initialAuthenticated = false,
+}: {
+  isAuthenticated?: boolean;
+}) {
+  const isAuthenticated = useClientAuth(initialAuthenticated);
   const containerRef = useRef<HTMLDivElement>(null);
   const reduced = useReducedMotion();
   const [activeTab, setActiveTab] = useState<"preview" | "code">("preview");

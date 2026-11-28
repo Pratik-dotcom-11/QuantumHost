@@ -12,7 +12,7 @@ export function SessionIntro() {
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
-    if (reduced) {
+    if (reduced || window.location.search.includes("error=") || window.location.hash.length > 1) {
       sessionStorage.setItem(INTRO_STORAGE_KEY, "1");
       return;
     }
@@ -27,7 +27,7 @@ export function SessionIntro() {
 
     const timer = window.setTimeout(() => {
       setVisible(false);
-    }, 1500);
+    }, 550);
 
     return () => {
       window.cancelAnimationFrame(frame);
@@ -49,7 +49,7 @@ export function SessionIntro() {
           initial={{ opacity: 1 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0, filter: "blur(8px)" }}
-          transition={{ duration: 0.45, ease: QH_EASE }}
+          transition={{ duration: 0.25, ease: QH_EASE }}
           onClick={dismiss}
           className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#0b0907] px-6 text-center"
         >

@@ -14,8 +14,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/components/ui/toast";
 
-function mapAuthErrorMessage(rawError: string | null): string | null {
-  if (!rawError) return null;
+function mapAuthErrorMessage(
+  rawError: string | null,
+  errorCode?: string | null,
+  errorDescription?: string | null
+): string | null {
+  if (!rawError && !errorCode && !errorDescription) return null;
   if (rawError === "github_setup_required") {
     return "GitHub OAuth is not enabled in your Supabase project yet. Follow the setup guide to enable it.";
   }
@@ -28,7 +32,16 @@ function mapAuthErrorMessage(rawError: string | null): string | null {
   if (rawError === "auth_callback_failed") {
     return "Authentication callback failed. Please try signing in again.";
   }
-  return rawError;
+  if (
+    errorCode === "unexpected_failure" ||
+    errorDescription?.toLowerCase().includes("unable to exchange external code")
+  ) {
+    return "GitHub OAuth code exchange failed on Supabase (unexpected_failure). Verify that the GitHub Client Secret saved in Supabase Auth → Providers → GitHub matches your GitHub OAuth App (generate a fresh secret if unsure) and add your app URL to Supabase Redirect URLs.";
+  }
+  if (errorDescription) {
+    return errorDescription;
+  }
+  return rawError || errorCode || null;
 }
 
 function LoginForm() {
@@ -37,6 +50,8 @@ function LoginForm() {
   const { toast } = useToast();
   const nextPath = sanitizeRelativeRedirectPath(searchParams.get("next"), "/dashboard");
   const initialError = searchParams.get("error");
+  const initialErrorCode = searchParams.get("error_code");
+  const initialErrorDesc = searchParams.get("error_description");
   const shouldOpenSetup = Boolean(
     initialError &&
       (initialError === "github_setup_required" ||
@@ -50,7 +65,9 @@ function LoginForm() {
   const [oauthLoading, setOauthLoading] = useState(false);
   const [resetSending, setResetSending] = useState(false);
   const [resetSent, setResetSent] = useState(false);
-  const [error, setError] = useState<string | null>(mapAuthErrorMessage(initialError));
+  const [error, setError] = useState<string | null>(
+    mapAuthErrorMessage(initialError, initialErrorCode, initialErrorDesc)
+  );
 
   async function handlePasswordReset() {
     setError(null);

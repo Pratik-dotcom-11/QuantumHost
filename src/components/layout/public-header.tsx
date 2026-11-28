@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Menu, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useClientAuth } from "@/lib/supabase/use-client-auth";
 import { Button } from "@/components/ui/button";
 import { QuantumLogo } from "@/components/motion/quantum-logo";
 import { QH_EASE } from "@/components/motion/tokens";
@@ -26,12 +27,13 @@ function scrollToSection(hash: string) {
 }
 
 export function PublicHeader({
-  isAuthenticated,
+  isAuthenticated: initialAuthenticated = false,
   floating = false,
 }: {
-  isAuthenticated: boolean;
+  isAuthenticated?: boolean;
   floating?: boolean;
 }) {
+  const isAuthenticated = useClientAuth(initialAuthenticated);
   const pathname = usePathname();
   const reduced = useReducedMotion();
   const [open, setOpen] = useState(false);

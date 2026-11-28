@@ -14,7 +14,7 @@ import {
   Sparkles,
   Terminal,
 } from "lucide-react";
-import { getAuthenticatedUser } from "@/lib/auth";
+import { AuthAwareCtaButton } from "@/components/auth/auth-aware-link";
 import { PublicFooter } from "@/components/layout/public-footer";
 import { PublicHeader } from "@/components/layout/public-header";
 import { CapabilityTabs } from "@/components/marketing/capability-tabs";
@@ -31,10 +31,7 @@ import {
 import { SessionIntro } from "@/components/motion/session-intro";
 import { Button } from "@/components/ui/button";
 
-export default async function LandingPage() {
-  const { user } = await getAuthenticatedUser();
-  const isAuth = Boolean(user);
-
+export default function LandingPage() {
   return (
     <div className="min-h-screen bg-[#0b0907] text-[#f7f3ec]">
       {/* Opening Experience — plays once per browser session */}
@@ -54,12 +51,12 @@ export default async function LandingPage() {
           <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_45%,#0b0907_96%)]" />
         </div>
 
-        <PublicHeader isAuthenticated={isAuth} floating />
-        <HeroMotion isAuth={isAuth} />
+        <PublicHeader floating />
+        <HeroMotion />
       </section>
 
       {/* 2. INTERACTIVE WORKBENCH SHOWCASE */}
-      <WorkbenchShowcase isAuthenticated={isAuth} />
+      <WorkbenchShowcase />
 
       {/* 3. INFRASTRUCTURE ECOSYSTEM MARQUEE */}
       <ScrollReveal>
@@ -206,12 +203,13 @@ export default async function LandingPage() {
               first immutable deployment in seconds.
             </p>
             <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-              <Button asChild size="default">
-                <Link href={isAuth ? "/projects/new" : "/register"}>
-                  {isAuth ? "Import Project" : "Get Started"}
-                  <ArrowRight className="h-4 w-4" />
-                </Link>
-              </Button>
+              <AuthAwareCtaButton
+                size="default"
+                guestHref="/register"
+                guestLabel="Get Started"
+                authHref="/projects/new"
+                authLabel="Import Project"
+              />
               <Button asChild variant="outline" size="default">
                 <Link href="/pricing">View Pricing</Link>
               </Button>

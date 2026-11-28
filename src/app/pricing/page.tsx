@@ -1,6 +1,5 @@
-import Link from "next/link";
-import { ArrowRight, Check } from "lucide-react";
-import { getAuthenticatedUser } from "@/lib/auth";
+import { Check } from "lucide-react";
+import { AuthAwareCtaButton } from "@/components/auth/auth-aware-link";
 import { PublicFooter } from "@/components/layout/public-footer";
 import { PublicHeader } from "@/components/layout/public-header";
 import {
@@ -10,7 +9,6 @@ import {
   StaggerItem,
 } from "@/components/motion/primitives";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
 const TIERS = [
@@ -69,12 +67,10 @@ const TIERS = [
   },
 ];
 
-export default async function PricingPage() {
-  const { user } = await getAuthenticatedUser();
-
+export default function PricingPage() {
   return (
     <div className="min-h-screen bg-[#0b0907] text-[#f7f3ec]">
-      <PublicHeader isAuthenticated={Boolean(user)} />
+      <PublicHeader />
 
       <main className="mx-auto max-w-5xl px-4 py-16 sm:px-6 sm:py-24">
         <ScrollReveal className="mx-auto max-w-2xl text-center">
@@ -129,16 +125,14 @@ export default async function PricingPage() {
                       ))}
                     </ul>
 
-                    <Button
-                      asChild
+                    <AuthAwareCtaButton
                       variant={tier.highlighted ? "default" : "outline"}
                       className="w-full"
-                    >
-                      <Link href={user ? "/dashboard" : tier.href}>
-                        {user ? "Go to Dashboard" : tier.cta}
-                        <ArrowRight className="h-4 w-4" />
-                      </Link>
-                    </Button>
+                      guestHref={tier.href}
+                      guestLabel={tier.cta}
+                      authHref="/dashboard"
+                      authLabel="Go to Dashboard"
+                    />
                   </CardContent>
                 </Card>
               </SpotlightCard>

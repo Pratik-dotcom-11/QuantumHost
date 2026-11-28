@@ -4,10 +4,12 @@ import React from "react";
 import Link from "next/link";
 import { motion, useReducedMotion } from "framer-motion";
 import { ArrowRight } from "lucide-react";
+import { useClientAuth } from "@/lib/supabase/use-client-auth";
 import { Button } from "@/components/ui/button";
 import { QH_EASE } from "@/components/motion/tokens";
 
-export function HeroMotion({ isAuth }: { isAuth: boolean }) {
+export function HeroMotion({ isAuth: initialAuth = false }: { isAuth?: boolean }) {
+  const isAuth = useClientAuth(initialAuth);
   const reduced = useReducedMotion();
 
   const fadeUp = (delay: number) =>

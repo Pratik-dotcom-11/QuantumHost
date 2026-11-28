@@ -1,6 +1,5 @@
 import Link from "next/link";
 import {
-  ArrowRight,
   BookOpen,
   Cpu,
   Database,
@@ -10,7 +9,7 @@ import {
   Sparkles,
   Terminal,
 } from "lucide-react";
-import { getAuthenticatedUser } from "@/lib/auth";
+import { AuthAwareCtaButton } from "@/components/auth/auth-aware-link";
 import { PublicFooter } from "@/components/layout/public-footer";
 import { PublicHeader } from "@/components/layout/public-header";
 import {
@@ -20,7 +19,6 @@ import {
   StaggerItem,
 } from "@/components/motion/primitives";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
 const DOC_SECTIONS = [
@@ -74,12 +72,10 @@ const DOC_SECTIONS = [
   },
 ];
 
-export default async function DocsPage() {
-  const { user } = await getAuthenticatedUser();
-
+export default function DocsPage() {
   return (
     <div className="min-h-screen bg-[#0b0907] text-[#f7f3ec]">
-      <PublicHeader isAuthenticated={Boolean(user)} />
+      <PublicHeader />
 
       <main className="mx-auto max-w-5xl px-4 py-16 sm:px-6 sm:py-20">
         <ScrollReveal className="max-w-3xl">
@@ -162,12 +158,13 @@ export default async function DocsPage() {
             </ol>
 
             <div className="mt-6">
-              <Button asChild size="sm">
-                <Link href={user ? "/projects/new" : "/register"}>
-                  {user ? "Import Repository" : "Create Account"}
-                  <ArrowRight className="h-4 w-4" />
-                </Link>
-              </Button>
+              <AuthAwareCtaButton
+                size="sm"
+                guestHref="/register"
+                guestLabel="Create Account"
+                authHref="/projects/new"
+                authLabel="Import Repository"
+              />
             </div>
           </div>
           </div>
