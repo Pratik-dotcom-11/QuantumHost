@@ -143,6 +143,10 @@ export function validateUploadedProjectFiles(
 
   if (!pkgJsonRaw) {
     // No package.json -> evaluate as pre-built static HTML/CSS/JS site
+    const rootHtmlFiles = rootFiles
+      .filter((f) => /\.html?$/i.test(f))
+      .sort((a, b) => a.localeCompare(b));
+
     if (hasRootIndexHtml) {
       uploadKind = "pre_built_static";
       detectedFramework = "static";
@@ -155,6 +159,18 @@ export function validateUploadedProjectFiles(
       outputDirectory = distIndex ? "dist" : buildIndex ? "build" : "out";
       warnings.push(
         `No root index.html found; using "${outputDirectory}/index.html" as the publish directory.`
+      );
+    } else if (rootHtmlFiles.length > 0) {
+      const preferredEntry =
+        rootHtmlFiles.find((f) => /^(home|main|app|landing)\.html?$/i.test(f)) ||
+        rootHtmlFiles[0]!;
+      uploadKind = "pre_built_static";
+      detectedFramework = "static";
+      requiresBuild = false;
+      outputDirectory = ".";
+      entryHtmlPath = preferredEntry;
+      warnings.push(
+        `No index.html found; "${preferredEntry}" will be served as the site's root entry page (index.html).`
       );
     } else {
       uploadKind = "invalid";

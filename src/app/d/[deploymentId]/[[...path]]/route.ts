@@ -1,5 +1,7 @@
+import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { getAuthenticatedUser } from "@/lib/auth";
+import { computeInternalVerifyToken } from "@/lib/deployments/hosting-adapter";
 import { getServerSupabaseServiceKey } from "@/lib/env";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { readArtifactAsset } from "@/lib/storage/artifacts";
@@ -7,8 +9,17 @@ import type { StorageProviderType } from "@/types/database";
 
 export const dynamic = "force-dynamic";
 
+function isAuthorizedInternalVerify(request: Request, deploymentId: string): boolean {
+  const provided = request.headers.get("x-quantumhost-verify")?.trim();
+  const expected = computeInternalVerifyToken(deploymentId);
+  if (!provided || !expected || provided.length !== expected.length) {
+    return false;
+  }
+  return crypto.timingSafeEqual(Buffer.from(provided), Buffer.from(expected));
+}
+
 export async function GET(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ deploymentId: string; path?: string[] }> }
 ) {
   const { deploymentId, path: pathSegments } = await context.params;
@@ -41,9 +52,13 @@ export async function GET(
     }
   }
 
+  const statusAllowed =
+    deployment?.status === "ready" ||
+    (deployment?.status === "verifying" && isAuthorizedInternalVerify(request, deploymentId));
+
   if (
     !deployment ||
-    deployment.status !== "ready" ||
+    !statusAllowed ||
     !deployment.artifact_key ||
     !deployment.artifact_storage_provider
   ) {

@@ -69,6 +69,20 @@ describe("Upload Archive & Project Validation Engine", () => {
     expect(result.recommendedConfig.outputDirectory).toBe(".");
   });
 
+  it("accepts single custom-named HTML files (e.g. landing.html) as static sites", () => {
+    const files = new Map<string, Uint8Array>([
+      ["landing.html", enc("<!doctype html><html><body><h1>Landing</h1></body></html>")],
+      ["styles.css", enc("body { color: #f7f3ec; }")],
+    ]);
+
+    const result = validateUploadedProjectFiles(files);
+    expect(result.valid).toBe(true);
+    expect(result.uploadKind).toBe("pre_built_static");
+    expect(result.detectedFramework).toBe("static");
+    expect(result.detectedFiles.hasIndexHtml).toBe(true);
+    expect(result.detectedFiles.entryHtmlPath).toBe("landing.html");
+  });
+
   it("detects Vite & React source projects with package manager lockfiles", () => {
     const viteFiles = new Map<string, Uint8Array>([
       [

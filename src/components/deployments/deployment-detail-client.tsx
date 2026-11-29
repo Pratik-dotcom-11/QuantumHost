@@ -148,7 +148,7 @@ export function DeploymentDetailClient({
           return merged.sort((a, b) => a.seq - b.seq);
         });
       }
-    }, 2500);
+    }, 1200);
 
     return () => clearInterval(timer);
   }, [deployment.id, isInProgress, logs]);

@@ -10,6 +10,7 @@ import {
 } from "../src/lib/hosting/urls";
 import {
   cloudflareSaasAdapter,
+  computeInternalVerifyToken,
   quantumHostEdgeAdapter,
   resolveHostingProviderAdapter,
 } from "../src/lib/deployments/hosting-adapter";
@@ -587,6 +588,38 @@ describe("Phase 6 Hosting, Routing, Rollback & Domain Verification", () => {
       { params: Promise.resolve({ deploymentId: depFailedId, path: [] }) }
     );
     expect(failedPreview.status).toBe(404);
+
+    // 2b. Verifying deployment is hidden from public requests but readable by internal verifier HMAC
+    const depVerifyingId = "22222222-2222-4222-8222-222222222224";
+    process.env.SUPABASE_SERVICE_ROLE_KEY = "test-service-role-key-for-hmac";
+    mockState.deployments.set(depVerifyingId, {
+      id: depVerifyingId,
+      project_id: projId,
+      user_id: "user-1",
+      deployment_number: 4,
+      status: "verifying",
+      hosting_provider: "quantumhost-edge",
+      artifact_storage_provider: v1Artifact.provider,
+      artifact_key: v1Artifact.artifactKey,
+      preview_url: `https://quantumhost.app/d/${depVerifyingId}`,
+    });
+    const publicVerifyingRes = await servePreviewGet(
+      new Request(`https://quantumhost.app/d/${depVerifyingId}`),
+      { params: Promise.resolve({ deploymentId: depVerifyingId, path: [] }) }
+    );
+    expect(publicVerifyingRes.status).toBe(404);
+
+    const token = computeInternalVerifyToken(depVerifyingId);
+    expect(token).toBeTruthy();
+    const internalVerifyingRes = await servePreviewGet(
+      new Request(`https://quantumhost.app/d/${depVerifyingId}`, {
+        headers: { "x-quantumhost-verify": token! },
+      }),
+      { params: Promise.resolve({ deploymentId: depVerifyingId, path: [] }) }
+    );
+    expect(internalVerifyingRes.status).toBe(200);
+    expect(await internalVerifyingRes.text()).toContain("Release v1");
+    delete process.env.SUPABASE_SERVICE_ROLE_KEY;
 
     // 3. Rollback API refuses failed deployments and keeps active v2 intact
     const failedRollback = await rollbackPost(

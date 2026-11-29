@@ -57,6 +57,7 @@ export function NewProjectWizard({
   const [uploaded, setUploaded] = useState<UploadedArchiveResponse | null>(null);
 
   const [deploying, setDeploying] = useState(false);
+  const [deployStepLabel, setDeployStepLabel] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   function handleSelectExistingProject(id: string) {
@@ -127,6 +128,7 @@ export function NewProjectWizard({
 
     const projectId = targetProjectId || uploaded.upload.project_id;
     setDeploying(true);
+    setDeployStepLabel("Saving build configuration...");
     try {
       // Persist any user adjustments to project settings before starting deployment
       const patchRes = await fetch(`/api/projects/${encodeURIComponent(projectId)}`, {
@@ -146,6 +148,11 @@ export function NewProjectWizard({
         throw new Error(pj.error || "Failed to update project build configuration.");
       }
 
+      setDeployStepLabel(
+        uploaded.validation.uploadKind === "pre_built_static"
+          ? "Publishing static assets to edge storage and verifying live route..."
+          : "Dispatching build job to deployment pipeline..."
+      );
       const depRes = await fetch("/api/deployments", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -190,6 +197,7 @@ export function NewProjectWizard({
       setError(err instanceof Error ? err.message : "Deployment error");
     } finally {
       setDeploying(false);
+      setDeployStepLabel(null);
     }
   }
 
@@ -356,6 +364,18 @@ export function NewProjectWizard({
             </div>
           ) : null}
 
+          {deploying && deployStepLabel ? (
+            <div className="rounded-xl border border-[#d49b4b]/35 bg-[#1b140d] p-3 text-xs text-[#edd19a]">
+              <div className="flex items-center gap-2">
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-[#f4ba4a]" />
+                <span>{deployStepLabel}</span>
+              </div>
+              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#2a2118]">
+                <div className="h-full w-2/3 animate-pulse rounded-full bg-gradient-to-r from-[#d49b4b] to-[#f4ba4a]" />
+              </div>
+            </div>
+          ) : null}
+
           <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
             <Button type="button" variant="outline" onClick={() => router.back()}>
               Cancel
@@ -366,7 +386,7 @@ export function NewProjectWizard({
               ) : (
                 <Rocket className="h-4 w-4" />
               )}
-              Deploy Site
+              {deploying ? "Deploying..." : "Deploy Site"}
             </Button>
           </div>
         </CardContent>

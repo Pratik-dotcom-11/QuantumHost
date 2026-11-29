@@ -9,6 +9,8 @@ import { checkRateLimit, rateLimitExceededResponse } from "@/lib/security/rate-l
 import { invalidUuidResponse, isValidUuid } from "@/lib/security/validation";
 import { executeStaticPrebuiltDeployment } from "@/lib/worker/build-runner";
 
+export const maxDuration = 60;
+
 const createDeploymentSchema = z.object({
   projectId: z.string().uuid(),
   uploadId: z.string().uuid().optional(),
@@ -83,7 +85,9 @@ export async function POST(request: Request) {
 
   const uploadQuery = supabase
     .from("project_uploads")
-    .select("id, original_filename, source_type, upload_kind, detected_framework, file_count")
+    .select(
+      "id, original_filename, source_type, upload_kind, detected_framework, file_count, validation_report"
+    )
     .eq("project_id", project.id)
     .eq("user_id", user.id);
 
@@ -166,6 +170,49 @@ export async function POST(request: Request) {
     !project.install_command.trim() &&
     !project.build_command.trim();
 
+  const validationReport = targetUpload.validation_report as {
+    detectedFiles?: { hasDistOrBuildDir?: boolean };
+  } | null;
+  const hasPrebuiltDist = Boolean(validationReport?.detectedFiles?.hasDistOrBuildDir);
+  const hasRedisConfigured = Boolean(process.env.REDIS_URL?.trim());
+
+  async function runDirectStaticDeploy(allowPrebuiltSubdirFallback: boolean) {
+    const result = await executeStaticPrebuiltDeployment(
+      {
+        deploymentId: deployment!.id,
+        projectId: project!.id,
+        userId: user!.id,
+        environment: parsed.data!.environment,
+      },
+      { appUrlOverride: appUrl, allowPrebuiltSubdirFallback }
+    );
+
+    return NextResponse.json(
+      {
+        deployment: {
+          ...deployment,
+          status: result.status,
+          preview_url: result.previewUrl,
+          production_url: result.productionUrl,
+          artifact_size_bytes: result.sizeBytes,
+          build_duration_ms: result.durationMs,
+        },
+      },
+      { status: 201 }
+    );
+  }
+
+  // Skip pointless localhost Redis TCP timeout on serverless when Redis is not configured
+  if (isPrebuiltStatic && !hasRedisConfigured) {
+    try {
+      return await runDirectStaticDeploy(false);
+    } catch (staticErr) {
+      const msg =
+        staticErr instanceof Error ? staticErr.message : "Static deployment execution failed";
+      return NextResponse.json({ error: msg, deploymentId: deployment.id }, { status: 500 });
+    }
+  }
+
   try {
     const jobId = await enqueueBuildJob({
       deploymentId: deployment.id,
@@ -185,33 +232,11 @@ export async function POST(request: Request) {
       { status: 201 }
     );
   } catch (err) {
-    // Pure static HTML/CSS/JS archives have no build step and execute zero user code,
-    // so they can safely deploy directly via object storage + verification if Redis is offline.
-    if (isPrebuiltStatic) {
+    // Pure static HTML/CSS/JS bundles (or projects that already include a built dist/ folder)
+    // can deploy directly via object storage + verification without executing user build scripts.
+    if (isPrebuiltStatic || hasPrebuiltDist) {
       try {
-        const result = await executeStaticPrebuiltDeployment(
-          {
-            deploymentId: deployment.id,
-            projectId: project.id,
-            userId: user.id,
-            environment: parsed.data.environment,
-          },
-          { appUrlOverride: appUrl }
-        );
-
-        return NextResponse.json(
-          {
-            deployment: {
-              ...deployment,
-              status: result.status,
-              preview_url: result.previewUrl,
-              production_url: result.productionUrl,
-              artifact_size_bytes: result.sizeBytes,
-              build_duration_ms: result.durationMs,
-            },
-          },
-          { status: 201 }
-        );
+        return await runDirectStaticDeploy(hasPrebuiltDist);
       } catch (staticErr) {
         const msg =
           staticErr instanceof Error ? staticErr.message : "Static deployment execution failed";
@@ -245,7 +270,7 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         error:
-          "Source builds (Vite/React) require Redis & the isolated build worker (`npm run worker:dev`). Upload a pre-built static folder/ZIP (e.g. `dist/`) or start Redis + worker.",
+          "Cloud source builds (Vite/React) require Redis & the isolated build worker (`npm run worker:dev`). For instant serverless deploy, run `npm run build` locally and drop the `dist/` folder or ZIP.",
         details: errorMessage,
         deploymentId: deployment.id,
       },

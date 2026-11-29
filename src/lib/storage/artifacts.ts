@@ -86,6 +86,26 @@ async function walkDirectory(rootDir: string, currentDir = rootDir): Promise<str
   return files;
 }
 
+const STORAGE_UPLOAD_CONCURRENCY = 12;
+
+async function runWithConcurrency<T>(
+  items: readonly T[],
+  limit: number,
+  worker: (item: T) => Promise<void>
+): Promise<void> {
+  if (items.length === 0) return;
+  let cursor = 0;
+  const workerCount = Math.min(limit, items.length);
+  await Promise.all(
+    Array.from({ length: workerCount }, async () => {
+      while (cursor < items.length) {
+        const idx = cursor++;
+        await worker(items[idx]!);
+      }
+    })
+  );
+}
+
 export interface UploadArtifactResult {
   provider: StorageProviderType;
   artifactKey: string;
@@ -142,7 +162,7 @@ export async function uploadArtifactDirectory(
 
   if (provider === "s3") {
     const { client, bucket } = getS3Client();
-    for (const relPath of files) {
+    await runWithConcurrency(files, STORAGE_UPLOAD_CONCURRENCY, async (relPath) => {
       const body = await fs.readFile(path.join(outputDir, relPath));
       await client.send(
         new PutObjectCommand({
@@ -152,7 +172,7 @@ export async function uploadArtifactDirectory(
           ContentType: getMimeType(relPath),
         })
       );
-    }
+    });
     await client.send(
       new PutObjectCommand({
         Bucket: bucket,
@@ -166,7 +186,7 @@ export async function uploadArtifactDirectory(
 
   // Supabase Storage ("deployments" private bucket)
   const admin = createAdminClient();
-  for (const relPath of files) {
+  await runWithConcurrency(files, STORAGE_UPLOAD_CONCURRENCY, async (relPath) => {
     const body = await fs.readFile(path.join(outputDir, relPath));
     const { error } = await admin.storage
       .from("deployments")
@@ -177,7 +197,7 @@ export async function uploadArtifactDirectory(
     if (error) {
       throw new Error(`Supabase Storage upload failed for ${relPath}: ${error.message}`);
     }
-  }
+  });
   const { error: manifestErr } = await admin.storage
     .from("deployments")
     .upload(`${artifactKey}/__qh_manifest.json`, manifestBuffer, {
@@ -237,7 +257,7 @@ export async function uploadArtifactMap(
 
   if (provider === "s3") {
     const { client, bucket } = getS3Client();
-    for (const [relPath, data] of entries) {
+    await runWithConcurrency(entries, STORAGE_UPLOAD_CONCURRENCY, async ([relPath, data]) => {
       await client.send(
         new PutObjectCommand({
           Bucket: bucket,
@@ -246,7 +266,7 @@ export async function uploadArtifactMap(
           ContentType: getMimeType(relPath),
         })
       );
-    }
+    });
     await client.send(
       new PutObjectCommand({
         Bucket: bucket,
@@ -259,7 +279,7 @@ export async function uploadArtifactMap(
   }
 
   const admin = createAdminClient();
-  for (const [relPath, data] of entries) {
+  await runWithConcurrency(entries, STORAGE_UPLOAD_CONCURRENCY, async ([relPath, data]) => {
     const { error } = await admin.storage
       .from("deployments")
       .upload(`${artifactKey}/${relPath}`, Buffer.from(data), {
@@ -269,7 +289,7 @@ export async function uploadArtifactMap(
     if (error) {
       throw new Error(`Supabase Storage upload failed for ${relPath}: ${error.message}`);
     }
-  }
+  });
   const { error: manifestErr } = await admin.storage
     .from("deployments")
     .upload(`${artifactKey}/__qh_manifest.json`, manifestBuffer, {

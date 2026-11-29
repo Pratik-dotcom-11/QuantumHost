@@ -21,6 +21,29 @@ const STAGES: StageDef[] = [
   { id: "live", label: "Live Website", sub: "Activate & Verify", icon: Globe },
 ];
 
+function resolveStageProgressPct(status: DeploymentStatus | string): number {
+  switch (status) {
+    case "queued":
+      return 12;
+    case "validating":
+      return 25;
+    case "initializing":
+      return 40;
+    case "building":
+      return 58;
+    case "uploading":
+      return 74;
+    case "deploying":
+      return 88;
+    case "verifying":
+      return 95;
+    case "ready":
+      return 100;
+    default:
+      return 100;
+  }
+}
+
 function resolveStageStates(status: DeploymentStatus | string) {
   switch (status) {
     case "queued":
@@ -68,6 +91,8 @@ export function DeploymentPipeline({
     mode === "preview"
       ? { activeIdx: simStep, state: simStep === 3 ? ("complete" as const) : ("active" as const) }
       : resolveStageStates(status);
+  const progressPct =
+    mode === "preview" ? [25, 55, 80, 100][simStep] ?? 25 : resolveStageProgressPct(status);
 
   return (
     <div
@@ -76,7 +101,7 @@ export function DeploymentPipeline({
         className
       )}
     >
-      <div className="mb-4 flex items-center justify-between gap-2">
+      <div className="mb-3 flex items-center justify-between gap-2">
         <span className="font-sans text-[10px] font-medium uppercase tracking-[0.2em] text-[#9a9084]">
           {mode === "preview" ? "Pipeline Lifecycle Preview" : `Deployment Pipeline · ${status}`}
         </span>
@@ -84,8 +109,28 @@ export function DeploymentPipeline({
           <span className="rounded-full border border-[#d49b4b]/30 bg-[#2a1d0e]/50 px-2.5 py-0.5 text-[10px] text-[#edd19a]">
             Interactive Flow
           </span>
-        ) : null}
+        ) : (
+          <span className="font-mono text-[11px] font-medium text-[#f4ba4a]">
+            {status === "failed" || status === "cancelled" ? status : `${progressPct}%`}
+          </span>
+        )}
       </div>
+
+      {mode === "real" ? (
+        <div className="mb-4 h-1.5 w-full overflow-hidden rounded-full bg-[#221c16]">
+          <div
+            className={cn(
+              "h-full rounded-full transition-all duration-300",
+              status === "failed" || status === "cancelled"
+                ? "bg-rose-500"
+                : status === "ready"
+                ? "bg-emerald-400"
+                : "bg-gradient-to-r from-[#d49b4b] to-[#f4ba4a]"
+            )}
+            style={{ width: `${progressPct}%` }}
+          />
+        </div>
+      ) : null}
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-4 sm:gap-2">
         {STAGES.map((stage, idx) => {

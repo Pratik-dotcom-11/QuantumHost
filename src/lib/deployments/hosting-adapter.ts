@@ -1,3 +1,5 @@
+import crypto from "node:crypto";
+import { getServerSupabaseServiceKey } from "@/lib/env";
 import { isCloudflareConfigured } from "@/lib/hosting/cloudflare";
 import {
   deployFilesToCloudflarePages,
@@ -7,6 +9,15 @@ import { buildDeploymentHostingUrls } from "@/lib/hosting/urls";
 import { readArtifactAsset, readArtifactBundleFiles } from "@/lib/storage/artifacts";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { StorageProviderType } from "@/types/database";
+
+export function computeInternalVerifyToken(deploymentId: string): string | null {
+  const key = getServerSupabaseServiceKey();
+  if (!key) return null;
+  return crypto
+    .createHmac("sha256", key)
+    .update(`qh-verify:${deploymentId}`)
+    .digest("hex");
+}
 
 export interface HostingActivationInput {
   deploymentId: string;
@@ -141,16 +152,19 @@ function buildEdgeAdapter(
 
       try {
         const start = Date.now();
+        const verifyToken = computeInternalVerifyToken(input.deploymentId);
         const res = await fetch(input.verifyUrl, {
           method: "GET",
           redirect: "manual",
+          headers: verifyToken ? { "x-quantumhost-verify": verifyToken } : undefined,
           signal: AbortSignal.timeout(8000),
         });
         latencyMs = Date.now() - start;
         httpStatus = res.status;
         httpChecked = true;
 
-        if (res.status >= 400) {
+        // Non-strict internal probes may encounter platform SSO gates (401/403) on protected preview deployments
+        if (res.status >= 400 && (input.strictHttp || (res.status !== 401 && res.status !== 403))) {
           throw new Error(
             `Deployment URL verification failed: ${input.verifyUrl} responded with HTTP ${res.status}.`
           );
@@ -159,7 +173,7 @@ function buildEdgeAdapter(
         if (input.strictHttp) {
           throw err;
         }
-        if (httpStatus !== null && httpStatus >= 400) {
+        if (httpStatus !== null && httpStatus >= 400 && httpStatus !== 401 && httpStatus !== 403) {
           throw err;
         }
       }

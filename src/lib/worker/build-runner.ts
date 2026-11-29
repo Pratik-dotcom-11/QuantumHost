@@ -276,7 +276,11 @@ async function createStateTransitioner(deploymentId: string) {
  */
 export async function executeStaticPrebuiltDeployment(
   payload: BuildJobPayload,
-  options: { strictHttpVerify?: boolean; appUrlOverride?: string } = {}
+  options: {
+    strictHttpVerify?: boolean;
+    appUrlOverride?: string;
+    allowPrebuiltSubdirFallback?: boolean;
+  } = {}
 ): Promise<BuildExecutionResult> {
   const startedAt = Date.now();
   const admin = createAdminClient();
@@ -319,7 +323,12 @@ export async function executeStaticPrebuiltDeployment(
     const extracted = extractZipBufferToMap(zipBytes);
     const validation = validateUploadedProjectFiles(extracted.files);
 
-    if (!validation.valid || validation.uploadKind !== "pre_built_static") {
+    const hasPrebuiltSubdir =
+      options.allowPrebuiltSubdirFallback &&
+      validation.valid &&
+      validation.detectedFiles.hasDistOrBuildDir;
+
+    if (!validation.valid || (validation.uploadKind !== "pre_built_static" && !hasPrebuiltSubdir)) {
       throw new DeterministicBuildError(
         validation.errors[0] ||
           "This project requires a source build step and must run in an isolated build worker."
@@ -329,27 +338,63 @@ export async function executeStaticPrebuiltDeployment(
     await logger.log(
       "validate",
       "info",
-      `Validated static bundle (${extracted.fileCount} files, entry: ${validation.detectedFiles.entryHtmlPath}).`
+      hasPrebuiltSubdir
+        ? `Found pre-built output inside "${project.output_directory}" (${extracted.fileCount} total files); deploying without build worker.`
+        : `Validated static bundle (${extracted.fileCount} files, entry: ${validation.detectedFiles.entryHtmlPath}).`
     );
 
     await transition("initializing");
     await logger.log("init", "system", "Preparing static asset tree (no build script required).");
 
-    const outPrefix =
-      project.output_directory && project.output_directory !== "."
-        ? `${project.output_directory.replace(/^\/+|\/+$/g, "")}/`
-        : validation.recommendedConfig.outputDirectory !== "."
-        ? `${validation.recommendedConfig.outputDirectory.replace(/^\/+|\/+$/g, "")}/`
-        : "";
+    let resolvedOutDir = ".";
+    if (hasPrebuiltSubdir) {
+      const lowerKeys = new Set(Array.from(extracted.files.keys()).map((k) => k.toLowerCase()));
+      const preferredOut = project.output_directory?.replace(/^\/+|\/+$/g, "");
+      if (preferredOut && lowerKeys.has(`${preferredOut.toLowerCase()}/index.html`)) {
+        resolvedOutDir = preferredOut;
+      } else if (lowerKeys.has("dist/index.html")) {
+        resolvedOutDir = "dist";
+      } else if (lowerKeys.has("build/index.html")) {
+        resolvedOutDir = "build";
+      } else if (lowerKeys.has("out/index.html")) {
+        resolvedOutDir = "out";
+      }
+    } else {
+      resolvedOutDir =
+        project.output_directory && project.output_directory !== "."
+          ? project.output_directory.replace(/^\/+|\/+$/g, "")
+          : validation.recommendedConfig.outputDirectory !== "."
+          ? validation.recommendedConfig.outputDirectory.replace(/^\/+|\/+$/g, "")
+          : ".";
+    }
+
+    const outPrefix = resolvedOutDir !== "." ? `${resolvedOutDir}/` : "";
+    const outPrefixLower = outPrefix.toLowerCase();
 
     const publishFiles = new Map<string, Uint8Array>();
     for (const [relPath, content] of extracted.files.entries()) {
       if (outPrefix) {
-        if (relPath.startsWith(outPrefix)) {
+        if (relPath.toLowerCase().startsWith(outPrefixLower)) {
           publishFiles.set(relPath.slice(outPrefix.length), content);
         }
       } else {
         publishFiles.set(relPath, content);
+      }
+    }
+
+    // Ensure root index.html exists for hosting entry serving (supports single custom HTML filenames like landing.html)
+    if (!publishFiles.has("index.html")) {
+      const caseMatch = Array.from(publishFiles.keys()).find((k) => k.toLowerCase() === "index.html");
+      if (caseMatch) {
+        publishFiles.set("index.html", publishFiles.get(caseMatch)!);
+      } else if (validation.detectedFiles.entryHtmlPath) {
+        const entryCandidate = outPrefix && validation.detectedFiles.entryHtmlPath.toLowerCase().startsWith(outPrefixLower)
+          ? validation.detectedFiles.entryHtmlPath.slice(outPrefix.length)
+          : validation.detectedFiles.entryHtmlPath;
+        const entryBytes = publishFiles.get(entryCandidate);
+        if (entryBytes) {
+          publishFiles.set("index.html", entryBytes);
+        }
       }
     }
 
