@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
+  <defs>
+    <radialGradient id="sqBgGlow" cx="50%" cy="46%" r="54%">
+      <stop offset="0%" stop-color="#f4ba4a" stop-opacity="0.34" />
+      <stop offset="55%" stop-color="#d49b4b" stop-opacity="0.09" />
+      <stop offset="100%" stop-color="#0b0907" stop-opacity="1" />
+    </radialGradient>
+    <linearGradient id="ringGrad" x1="15%" y1="15%" x2="85%" y2="85%">
+      <stop offset="0%" stop-color="#fff4d2" />
+      <stop offset="45%" stop-color="#f4ba4a" />
+      <stop offset="100%" stop-color="#c47e22" />
+    </linearGradient>
+    <linearGradient id="arrowGrad" x1="50%" y1="10%" x2="50%" y2="90%">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="100%" stop-color="#f4ba4a" />
+    </linearGradient>
+    <radialGradient id="flare" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="1" />
+      <stop offset="45%" stop-color="#f4ba4a" stop-opacity="0.7" />
+      <stop offset="100%" stop-color="#f4ba4a" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+
+  <!-- 1:1 Rounded Obsidian Badge -->
+  <rect width="512" height="512" rx="116" fill="#0b0907" />
+  <rect width="512" height="512" rx="116" fill="url(#sqBgGlow)" />
+  <rect x="10" y="10" width="492" height="492" rx="106" stroke="#f4ba4a" stroke-opacity="0.32" stroke-width="8" />
+
+  <!-- Subtle Quantum Orbit Ellipses (clean & bold enough for small icons) -->
+  <ellipse cx="256" cy="256" rx="188" ry="74" transform="rotate(-32 256 256)" stroke="#f7f3ec" stroke-opacity="0.22" stroke-width="7" />
+  <ellipse cx="256" cy="256" rx="188" ry="74" transform="rotate(32 256 256)" stroke="#f4ba4a" stroke-opacity="0.38" stroke-width="7" />
+
+  <!-- Bold Primary "Q" Solar Eclipse Ring -->
+  <circle cx="256" cy="256" r="144" stroke="#f4ba4a" stroke-opacity="0.24" stroke-width="18" />
+  <path
+    d="M 148 162 A 144 144 0 1 1 180 378"
+    stroke="url(#ringGrad)"
+    stroke-width="32"
+    stroke-linecap="round"
+  />
+
+  <!-- Q Diagonal Tail + Launch Node -->
+  <path
+    d="M 314 314 L 402 402"
+    stroke="url(#ringGrad)"
+    stroke-width="34"
+    stroke-linecap="round"
+  />
+  <circle cx="404" cy="404" r="22" fill="#f4ba4a" />
+  <circle cx="404" cy="404" r="9" fill="#fff7e2" />
+
+  <!-- Center Deploy / Launch Core -->
+  <circle cx="256" cy="256" r="66" fill="#14100c" stroke="#f4ba4a" stroke-opacity="0.35" stroke-width="6" />
+  <path
+    d="M 212 268 L 256 206 L 300 268"
+    stroke="#ffffff"
+    stroke-width="24"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <path
+    d="M 256 216 V 304"
+    stroke="url(#arrowGrad)"
+    stroke-width="22"
+    stroke-linecap="round"
+  />
+
+  <!-- Top Orbital Beacon -->
+  <circle cx="256" cy="112" r="24" fill="url(#flare)" />
+  <circle cx="256" cy="112" r="11" fill="#fff8e6" />
+</svg>
