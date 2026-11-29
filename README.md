@@ -1,9 +1,4 @@
-<div align="center">
-
-<img src="screenshots/hero-section.png" alt="QuantumHost — Landing Page Hero Section" width="100%" />
-
-<br />
-<br />
+![QuantumHost — Landing Page Hero Section](screenshots/hero-section.png)
 
 # ⚡ QuantumHost
 
@@ -11,29 +6,18 @@
 
 *An intuitive, upload-first frontend hosting and deployment platform that turns local project folders, HTML files, and ZIP archives into live websites with built-in deployment intelligence, real-time pipeline visibility, health monitoring, and AI error triage.*
 
-<p>
-  <a href="https://nextjs.org/"><img src="https://img.shields.io/badge/Next.js-16-000000?style=for-the-badge&logo=nextdotjs&logoColor=white" alt="Next.js 16" /></a>
-  <a href="https://react.dev/"><img src="https://img.shields.io/badge/React-19-20232A?style=for-the-badge&logo=react&logoColor=61DAFB" alt="React 19" /></a>
-  <a href="https://www.typescriptlang.org/"><img src="https://img.shields.io/badge/TypeScript-5-3178C6?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript 5" /></a>
-  <a href="https://supabase.com/"><img src="https://img.shields.io/badge/Supabase-Auth%20%26%20Postgres-3ECF8E?style=for-the-badge&logo=supabase&logoColor=white" alt="Supabase" /></a>
-  <a href="https://tailwindcss.com/"><img src="https://img.shields.io/badge/Tailwind_CSS-v4-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white" alt="Tailwind CSS" /></a>
-  <a href="https://docs.bullmq.io/"><img src="https://img.shields.io/badge/BullMQ-Redis_Queue-DC382D?style=for-the-badge&logo=redis&logoColor=white" alt="BullMQ & Redis" /></a>
-</p>
+[![Next.js 16](https://img.shields.io/badge/Next.js-16-000000?style=for-the-badge&logo=nextdotjs&logoColor=white)](https://nextjs.org/)
+[![React 19](https://img.shields.io/badge/React-19-20232A?style=for-the-badge&logo=react&logoColor=61DAFB)](https://react.dev/)
+[![TypeScript 5](https://img.shields.io/badge/TypeScript-5-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![Supabase](https://img.shields.io/badge/Supabase-Auth%20%26%20Postgres-3ECF8E?style=for-the-badge&logo=supabase&logoColor=white)](https://supabase.com/)
+[![Tailwind CSS v4](https://img.shields.io/badge/Tailwind_CSS-v4-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
+[![BullMQ & Redis](https://img.shields.io/badge/BullMQ-Redis_Queue-DC382D?style=for-the-badge&logo=redis&logoColor=white)](https://docs.bullmq.io/)
 
-<p>
-  <a href="https://github.com/Pratik-dotcom-11/QuantumHost"><img src="https://img.shields.io/badge/GitHub-QuantumHost-181717?style=flat-square&logo=github" alt="GitHub Repository" /></a>
-  <img src="https://img.shields.io/badge/Auth-Email%20%26%20Password-f4ba4a?style=flat-square" alt="Email and Password Auth" />
-  <img src="https://img.shields.io/badge/Hosting-Frontend%20%26%20Static-2a231b?style=flat-square" alt="Frontend and Static Hosting" />
-</p>
+[![GitHub Repository](https://img.shields.io/badge/GitHub-QuantumHost-181717?style=flat-square&logo=github)](https://github.com/Pratik-dotcom-11/QuantumHost)
+![Email & Password Auth](https://img.shields.io/badge/Auth-Email%20%26%20Password-f4ba4a?style=flat-square)
+![Frontend & Static Hosting](https://img.shields.io/badge/Hosting-Frontend%20%26%20Static-2a231b?style=flat-square)
 
-[The Problem](#-the-problem) ·
-[The Solution](#-the-solution) ·
-[Key Features](#-key-features) ·
-[How It Works](#-how-it-works) ·
-[Getting Started](#-getting-started) ·
-[Hackathon Pitch](#-why-quantumhost-deserves-attention)
-
-</div>
+[The Problem](#-the-problem) · [The Solution](#-the-solution) · [Key Features](#-key-features) · [How It Works](#-how-it-works) · [Getting Started](#-getting-started) · [Hackathon Pitch](#-why-quantumhost-deserves-attention)
 
 ---
 
@@ -78,18 +62,7 @@ Existing developer platforms handle CI/CD-driven production workflows very well.
 
 QuantumHost pairs Netlify-inspired drag-and-drop simplicity with real pipeline telemetry and pre-deployment diagnostics—without requiring GitHub OAuth or repository webhooks.
 
-```mermaid
-flowchart TB
-    A["1. Sign Up or Log In (Email & Password)"] --> B["2. Drop Folder, ZIP, or HTML (Signed Upload up to 50 MiB)"]
-    B --> C["3. Validate & Inspect (Zip-Slip Guard + Framework Detection)"]
-    C --> D["4. Configure Build (Commands, Output Dir, Encrypted Env)"]
-    D --> E{"Pre-built Static or Source Build?"}
-    E -- "Pre-built HTML / dist" --> F["Direct Object Storage Publish (No Worker Needed)"]
-    E -- "Vite / React / Astro Source" --> G["Redis + BullMQ Worker (Isolated Build Sandbox)"]
-    F --> H["5. Verify Entry & Serve Live (/sites/slug & /d/id)"]
-    G --> H
-    H --> I["6. Monitor, Meter & Diagnose (Timeline, Uptime, Usage, Copilot)"]
-```
+![QuantumHost End-to-End Upload & Deployment Workflow](screenshots/workflow-diagram.png)
 
 ### The QuantumHost User Journey
 
@@ -97,7 +70,7 @@ flowchart TB
 2. **Upload your frontend project:** Drag and drop a folder, pick HTML/CSS/JS files, or upload a `.zip` archive (up to 50 MiB, automatically excluding `node_modules` and `.git`).
 3. **Inspect readiness automatically:** QuantumHost safely unwraps archives, classifies pre-built static sites vs. framework source builds, and runs **Deploy Intelligence** checks.
 4. **Configure and deploy:** Review auto-populated install/build commands, publish directory, Node.js runtime (`18` / `20` / `22` / `24`), and encrypted environment variables.
-5. **Track real progress:** Follow live pipeline stages (`queued → validating → initializing → building → uploading → deploying → verifying → ready`) and streaming logs.
+5. **Track real progress:** Follow live pipeline stages (`queued` -> `validating` -> `initializing` -> `building` -> `uploading` -> `deploying` -> `verifying` -> `ready`) and streaming logs.
 6. **Go live and operate:** Open immutable preview URLs (`/d/<deploymentId>`), live production URLs (`/sites/<slug>` or custom domain), atomic rollbacks, uptime checks, usage telemetry, and AI diagnostics.
 
 ---
@@ -109,7 +82,7 @@ flowchart TB
 | Capability | Implementation |
 | :--- | :--- |
 | **Email & Password Auth** | Registration, real email verification, login, forgot/reset password recovery, and session persistence via **Supabase Auth** (`@supabase/ssr`) + RLS-protected `profiles`. |
-| **Folder, ZIP & HTML Uploads** | Client-side folder scanning + `fflate` compression (`node_modules` excluded), single/custom `.html` entry normalization, and direct Supabase signed uploads (`/api/uploads/presign` → `/api/uploads/complete`) bypassing 4.5 MB serverless limits up to **50 MiB**. |
+| **Folder, ZIP & HTML Uploads** | Client-side folder scanning + `fflate` compression (`node_modules` excluded), single/custom `.html` entry normalization, and direct Supabase signed uploads (`/api/uploads/presign` -> `/api/uploads/complete`) bypassing 4.5 MB serverless limits up to **50 MiB**. |
 | **Validation & Auto-Detection** | Inspects `package.json`, lockfiles (`npm`, `pnpm`, `yarn`), `vite.config.*`, and `next.config.*` to configure **Static HTML**, **Vite**, **React**, **Astro**, and **Next.js (`output: 'export'`)**, while rejecting SSR Node servers. |
 | **Static & Worker Execution** | Pre-built static sites publish straight to object storage without Redis; source builds execute in isolated **BullMQ** workers (`worker/index.ts`) with optional Docker isolation (`DOCKER_ISOLATION=true`). |
 | **Encrypted Env Variables** | Per-project variables (`production`, `preview`, `all`) encrypted with **AES-256-GCM** (`src/lib/crypto.ts`) and redacted automatically from worker build logs. |
@@ -175,7 +148,7 @@ flowchart TB
 
 ### Landing Page Hero (`/`)
 
-<img src="screenshots/hero-section.png" alt="QuantumHost Landing Page Hero Section" width="100%" />
+![QuantumHost Landing Page Hero Section](screenshots/hero-section.png)
 
 ### Additional Application Views
 
@@ -194,39 +167,7 @@ Additional screen captures can be added to [`screenshots/`](screenshots/README.m
 
 ## ⚙️ How It Works
 
-```mermaid
-sequenceDiagram
-    actor User
-    participant UI as Web UI
-    participant Auth as Supabase Auth
-    participant API as Next.js API
-    participant Store as Object Storage
-    participant DB as Postgres (RLS)
-    participant Worker as BullMQ Worker
-
-    User->>Auth: Sign up / Login (Email + Password)
-    Auth-->>User: Verified Cookie Session
-    User->>UI: Drop Folder, ZIP, or HTML
-    UI->>API: POST /api/uploads/presign
-    API-->>UI: Signed Upload URL (or multipart)
-    UI->>Store: Direct Upload (up to 50 MiB, live progress)
-    UI->>API: POST /api/uploads/complete
-    API->>Store: Download & Extract (Zip-Slip Guard)
-    API->>DB: Save project_uploads & Analysis
-    User->>API: POST /api/deployments
-    alt Pre-built Static HTML / dist
-        API->>Store: Concurrent Static File Upload
-        API->>Store: Verify index.html & Preview Route
-        API->>DB: Set ready & Update published_routes
-    else Source Build (Vite / React / Astro)
-        API->>Worker: Enqueue Job on Redis
-        Worker->>Store: Download & Extract Source ZIP
-        Worker->>Worker: Decrypt Env Vars + Install & Build
-        Worker->>Store: Upload Built Artifacts
-        Worker->>DB: Stream Logs, Verify & Promote ready
-    end
-    User->>UI: Visit /sites/[slug] or Custom Domain
-```
+![QuantumHost System Architecture Overview](screenshots/architecture-diagram.png)
 
 ### Key Pipeline Steps
 
@@ -259,7 +200,7 @@ sequenceDiagram
 QuantumHost/
 ├── docs/                  # Architecture, DB schema, security & API docs
 ├── public/images/         # Landing page visual assets
-├── screenshots/           # Application screenshots & capture guide
+├── screenshots/           # Hero screenshot, diagrams & capture guide
 ├── supabase/migrations/   # Postgres schema, RLS, triggers & buckets
 ├── worker/
 │   ├── Dockerfile         # Container image for isolated build workers
@@ -304,9 +245,9 @@ npm install
 
 ### 2. Configure Supabase
 
-1. Apply all SQL migrations in [`supabase/migrations/`](supabase/migrations) in order (`202611260001` → `202611280007`) via the Supabase SQL Editor or CLI.
-2. Under **Authentication → Providers → Email**, ensure Email authentication is enabled.
-3. Under **Authentication → URL Configuration**, add your redirect URLs:
+1. Apply all SQL migrations in [`supabase/migrations/`](supabase/migrations) in order (`202611260001` -> `202611280007`) via the Supabase SQL Editor or CLI.
+2. Under **Authentication -> Providers -> Email**, ensure Email authentication is enabled.
+3. Under **Authentication -> URL Configuration**, add your redirect URLs:
    - `http://localhost:3000/auth/callback`
    - `https://your-domain.com/auth/callback` *(for remote deployments)*
 
@@ -443,6 +384,4 @@ Key protections verified in the repository (see [`docs/SECURITY.md`](docs/SECURI
 
 ---
 
-<div align="center">
-  <strong>QuantumHost — Deploy Beyond Limits.</strong>
-</div>
+**QuantumHost — Deploy Beyond Limits.**
