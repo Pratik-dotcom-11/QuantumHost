@@ -1,10 +1,12 @@
-![QuantumHost — Landing Page Hero Section](screenshots/hero-section.png)
+![QuantumHost Logo](public/images/quantumhost-logo.png)
 
 # ⚡ QuantumHost
 
 ### **Deploy Beyond Limits.**
 
 *An intuitive, upload-first frontend hosting and deployment platform that turns local project folders, HTML files, and ZIP archives into live websites with built-in deployment intelligence, real-time pipeline visibility, health monitoring, and AI error triage.*
+
+![QuantumHost — Landing Page Hero Section](screenshots/hero-section.png)
 
 [![Next.js 16](https://img.shields.io/badge/Next.js-16-000000?style=for-the-badge&logo=nextdotjs&logoColor=white)](https://nextjs.org/)
 [![React 19](https://img.shields.io/badge/React-19-20232A?style=for-the-badge&logo=react&logoColor=61DAFB)](https://react.dev/)

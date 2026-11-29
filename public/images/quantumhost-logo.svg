@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 360" width="1200" height="360" fill="none">
+  <defs>
+    <radialGradient id="bgAura" cx="30%" cy="50%" r="65%">
+      <stop offset="0%" stop-color="#f4ba4a" stop-opacity="0.22" />
+      <stop offset="45%" stop-color="#d49b4b" stop-opacity="0.07" />
+      <stop offset="100%" stop-color="#0b0907" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="coreGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#fff8ea" stop-opacity="1" />
+      <stop offset="45%" stop-color="#f4ba4a" stop-opacity="0.95" />
+      <stop offset="100%" stop-color="#f4ba4a" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="goldArc" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fff0c9" />
+      <stop offset="50%" stop-color="#f4ba4a" />
+      <stop offset="100%" stop-color="#b87824" />
+    </linearGradient>
+    <linearGradient id="wordmarkGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="70%" stop-color="#f7f3ec" />
+      <stop offset="100%" stop-color="#f4ba4a" />
+    </linearGradient>
+    <linearGradient id="hairline" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#f4ba4a" stop-opacity="0.95" />
+      <stop offset="65%" stop-color="#d49b4b" stop-opacity="0.45" />
+      <stop offset="100%" stop-color="#d49b4b" stop-opacity="0" />
+    </linearGradient>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" stroke="#241d16" stroke-width="1" />
+    </pattern>
+  </defs>
+
+  <!-- Canvas -->
+  <rect width="1200" height="360" rx="24" fill="#0b0907" />
+  <rect width="1200" height="360" rx="24" fill="url(#grid)" opacity="0.55" />
+  <rect width="1200" height="360" rx="24" fill="url(#bgAura)" />
+  <rect x="1.5" y="1.5" width="1197" height="357" rx="22.5" stroke="#2c2319" stroke-width="2" />
+
+  <!-- Subtle corner technical accents -->
+  <path d="M28 52 V28 H52" stroke="#f4ba4a" stroke-opacity="0.55" stroke-width="2" stroke-linecap="round" />
+  <path d="M1148 28 H1172 V52" stroke="#f4ba4a" stroke-opacity="0.55" stroke-width="2" stroke-linecap="round" />
+  <path d="M28 308 V332 H52" stroke="#f4ba4a" stroke-opacity="0.35" stroke-width="2" stroke-linecap="round" />
+  <path d="M1148 332 H1172 V308" stroke="#f4ba4a" stroke-opacity="0.35" stroke-width="2" stroke-linecap="round" />
+
+  <!-- QuantumHost Orbital Eclipse Mark -->
+  <g transform="translate(210, 180)">
+    <!-- Outer soft aura ring -->
+    <circle cx="0" cy="0" r="112" fill="url(#coreGlow)" opacity="0.22" />
+    <circle cx="0" cy="0" r="96" stroke="#f4ba4a" stroke-opacity="0.22" stroke-width="1.5" stroke-dasharray="6 8" />
+
+    <!-- Primary Q orbital ring -->
+    <circle cx="0" cy="0" r="76" stroke="#f4ba4a" stroke-opacity="0.28" stroke-width="2.5" />
+    <path d="M -54 -54 A 76 76 0 1 1 58 49" stroke="url(#goldArc)" stroke-width="5.5" stroke-linecap="round" />
+
+    <!-- Tilted quantum orbit ellipses -->
+    <ellipse cx="0" cy="0" rx="92" ry="34" transform="rotate(-28)" stroke="#f7f3ec" stroke-opacity="0.26" stroke-width="1.75" />
+    <ellipse cx="0" cy="0" rx="92" ry="34" transform="rotate(28)" stroke="#f4ba4a" stroke-opacity="0.48" stroke-width="1.75" />
+
+    <!-- Inner horizon ring -->
+    <circle cx="0" cy="0" r="46" stroke="#f7f3ec" stroke-opacity="0.22" stroke-width="1.5" />
+
+    <!-- Launch / Deploy vector chevron inside eclipse -->
+    <path d="M -16 10 L 0 -18 L 16 10" stroke="#f7f3ec" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M 0 -16 V 22" stroke="#f4ba4a" stroke-width="3.5" stroke-linecap="round" />
+
+    <!-- Q Tail / Orbiting satellite node -->
+    <path d="M 38 38 L 76 76" stroke="url(#goldArc)" stroke-width="5.5" stroke-linecap="round" />
+    <circle cx="78" cy="78" r="6.5" fill="#f4ba4a" />
+    <circle cx="-78" cy="-42" r="5" fill="#f7f3ec" />
+    <circle cx="76" cy="-42" r="4.5" fill="#f4ba4a" />
+    <circle cx="0" cy="-76" r="5.5" fill="#fff4d6" />
+  </g>
+
+  <!-- Brand Typography Lockup -->
+  <g transform="translate(362, 114)">
+    <!-- Eyebrow Pill -->
+    <rect x="0" y="0" width="332" height="28" rx="14" fill="#21180e" stroke="#d49b4b" stroke-opacity="0.45" stroke-width="1.2" />
+    <circle cx="18" cy="14" r="4" fill="#f4ba4a" />
+    <text x="32" y="18.5" fill="#edd19a" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="11.5" font-weight="600" letter-spacing="2.2">FRONTEND DEPLOYMENT PLATFORM</text>
+
+    <!-- Main Wordmark -->
+    <text x="-2" y="102" fill="url(#wordmarkGrad)" font-family="Segoe UI, Outfit, Inter, Arial, sans-serif" font-size="76" font-weight="700" letter-spacing="-1.5">QuantumHost</text>
+
+    <!-- Golden Hairline -->
+    <rect x="0" y="122" width="520" height="2" fill="url(#hairline)" />
+
+    <!-- Tagline -->
+    <text x="2" y="156" fill="#d49b4b" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="18" font-weight="600" letter-spacing="5.5">DEPLOY BEYOND LIMITS.</text>
+  </g>
+</svg>
