@@ -6,7 +6,6 @@
 
 *An intuitive, upload-first frontend hosting and deployment platform that turns local project folders, HTML files, and ZIP archives into live websites with built-in deployment intelligence, real-time pipeline visibility, health monitoring, and AI error triage.*
 
-![QuantumHost Brand Banner](public/images/quantumhost-logo.png)
 
 ![QuantumHost — Landing Page Hero Section](screenshots/hero-section.png)
 
