@@ -287,7 +287,6 @@ Populate `.env.local` *(never commit secrets or service keys)*:
 npm run dev
 ```
 
-Visit [http://localhost:3000](http://localhost:3000).
 
 **Optional — Start Redis & Isolated Build Worker (for source-code frameworks):**
 
