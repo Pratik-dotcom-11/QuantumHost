@@ -1,4 +1,3 @@
-![QuantumHost 1:1 App Icon](public/images/quantumhost-icon.png)
 
 # ⚡ QuantumHost
 
