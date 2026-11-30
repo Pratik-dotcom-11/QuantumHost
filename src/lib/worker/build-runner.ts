@@ -39,8 +39,19 @@ export function resolveSafeSubdir(baseDir: string, relativeDir: string): string 
   return resolved;
 }
 
+interface PendingLogRow {
+  deployment_id: string;
+  project_id: string;
+  user_id: string;
+  seq: number;
+  level: LogLevel;
+  stage: LogStage;
+  message: string;
+}
+
 export class SerializedLogWriter {
   private seq = 10;
+  private buffer: PendingLogRow[] = [];
   private queue: Promise<void> = Promise.resolve();
   private readonly admin = createAdminClient();
 
@@ -54,27 +65,38 @@ export class SerializedLogWriter {
     const trimmed = message.trimEnd();
     if (!trimmed) return Promise.resolve();
 
+    this.seq += 1;
+    this.buffer.push({
+      deployment_id: this.deploymentId,
+      project_id: this.projectId,
+      user_id: this.userId,
+      seq: this.seq,
+      level,
+      stage,
+      message: trimmed.slice(0, 4000),
+    });
+
+    if (this.buffer.length >= 25) {
+      return this.flush();
+    }
+    return this.queue;
+  }
+
+  async flush(): Promise<void> {
+    if (this.buffer.length === 0) {
+      await this.queue;
+      return;
+    }
+
+    const batch = this.buffer.splice(0, this.buffer.length);
     this.queue = this.queue
       .then(async () => {
-        this.seq += 1;
-        await this.admin.from("deployment_logs").insert({
-          deployment_id: this.deploymentId,
-          project_id: this.projectId,
-          user_id: this.userId,
-          seq: this.seq,
-          level,
-          stage,
-          message: trimmed.slice(0, 4000),
-        });
+        await this.admin.from("deployment_logs").insert(batch);
       })
       .catch(() => {
         // Keep logging pipeline resilient
       });
 
-    return this.queue;
-  }
-
-  async flush(): Promise<void> {
     await this.queue;
   }
 }
@@ -251,21 +273,26 @@ async function createStateTransitioner(deploymentId: string) {
   let currentStatus: DeploymentStatus = "queued";
 
   return async function transition(next: DeploymentStatus, extraFields?: Record<string, unknown>) {
-    const { data: latest } = await admin
-      .from("deployments")
-      .select("status")
-      .eq("id", deploymentId)
-      .single();
-
-    if (latest?.status === "cancelled") {
-      throw new BuildCancelledError();
-    }
-
     assertDeploymentTransition(currentStatus, next);
-    await admin
+    const { data: updated } = await admin
       .from("deployments")
       .update({ status: next, ...extraFields })
-      .eq("id", deploymentId);
+      .eq("id", deploymentId)
+      .neq("status", "cancelled")
+      .select("status")
+      .maybeSingle();
+
+    if (!updated) {
+      const { data: latest } = await admin
+        .from("deployments")
+        .select("status")
+        .eq("id", deploymentId)
+        .maybeSingle();
+      if (latest?.status === "cancelled") {
+        throw new BuildCancelledError();
+      }
+    }
+
     currentStatus = next;
   };
 }
@@ -455,31 +482,41 @@ export async function executeStaticPrebuiltDeployment(
       verified_at: nowIso,
     });
 
+    const finalizeTasks: Promise<unknown>[] = [
+      Promise.resolve(
+        admin.from("resource_usage_events").insert([
+          {
+            user_id: userId,
+            project_id: projectId,
+            deployment_id: deploymentId,
+            metric_type: "storage_bytes",
+            value: artifact.sizeBytes,
+            metadata: { provider: artifact.provider, fileCount: artifact.fileCount },
+          },
+        ])
+      ),
+    ];
+
     if (environment === "production") {
-      const promoted = await adapter.promoteProduction({
-        projectId,
-        projectSlug: project.slug,
-        deploymentId,
-        appUrl,
-      });
-      await logger.log(
-        "deploy",
-        "info",
-        `Promoted production deployment ${promoted.activeDeploymentId} (${promoted.productionUrl}).`
+      finalizeTasks.push(
+        adapter
+          .promoteProduction({
+            projectId,
+            projectSlug: project.slug,
+            deploymentId,
+            appUrl,
+          })
+          .then((promoted) =>
+            logger.log(
+              "deploy",
+              "info",
+              `Promoted production deployment ${promoted.activeDeploymentId} (${promoted.productionUrl}).`
+            )
+          )
       );
     }
 
-    await admin.from("resource_usage_events").insert([
-      {
-        user_id: userId,
-        project_id: projectId,
-        deployment_id: deploymentId,
-        metric_type: "storage_bytes",
-        value: artifact.sizeBytes,
-        metadata: { provider: artifact.provider, fileCount: artifact.fileCount },
-      },
-    ]);
-
+    await Promise.all(finalizeTasks);
     await logger.log(
       "deploy",
       "system",

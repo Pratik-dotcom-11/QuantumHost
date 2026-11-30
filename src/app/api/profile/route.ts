@@ -43,12 +43,17 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ error: "No profile fields supplied" }, { status: 400 });
   }
 
-  const { data, error } = await supabase
-    .from("profiles")
-    .update(updates)
-    .eq("id", user.id)
-    .select("id, email, full_name, username, plan")
-    .single();
+  const [{ data, error }] = await Promise.all([
+    supabase
+      .from("profiles")
+      .update(updates)
+      .eq("id", user.id)
+      .select("id, email, full_name, username, plan")
+      .single(),
+    parsed.data.fullName !== undefined
+      ? supabase.auth.updateUser({ data: { full_name: parsed.data.fullName } }).catch(() => undefined)
+      : Promise.resolve(undefined),
+  ]);
 
   if (error) {
     const isDuplicate = error.code === "23505";

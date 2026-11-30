@@ -19,6 +19,7 @@ import { PublicFooter } from "@/components/layout/public-footer";
 import { PublicHeader } from "@/components/layout/public-header";
 import { CapabilityTabs } from "@/components/marketing/capability-tabs";
 import { HeroMotion } from "@/components/marketing/hero-motion";
+import { LandingIntroGate } from "@/components/marketing/landing-intro-gate";
 import { PartnerLogoStrip } from "@/components/marketing/partner-logo-strip";
 import { WorkbenchShowcase } from "@/components/marketing/workbench-showcase";
 import { DeploymentPipeline } from "@/components/motion/deployment-pipeline";
@@ -28,16 +29,20 @@ import {
   StaggerGroup,
   StaggerItem,
 } from "@/components/motion/primitives";
-import { SessionIntro } from "@/components/motion/session-intro";
 import { Button } from "@/components/ui/button";
 
 export default function LandingPage() {
   return (
     <div className="min-h-screen bg-[#0b0907] text-[#f7f3ec]">
-      {/* Opening Experience — plays once per browser session */}
-      <SessionIntro />
-
-      {/* 1. ATMOSPHERIC GOLDEN HORIZON HERO WITH FLOATING PILL NAVBAR */}
+      <script
+        dangerouslySetInnerHTML={{
+          __html:
+            "(function(){try{if(window.matchMedia('(prefers-reduced-motion: reduce)').matches||window.location.search.indexOf('error=')!==-1||window.location.hash.length>1){document.documentElement.dataset.qhSkipIntro='1';}}catch(e){}})();",
+        }}
+      />
+      {/* Opening Experience — starts from t=0ms and reveals landing page cleanly with zero overlap */}
+      <LandingIntroGate>
+        {/* 1. ATMOSPHERIC GOLDEN HORIZON HERO WITH FLOATING PILL NAVBAR */}
       <section className="relative overflow-hidden bg-[#0b0907]">
         <div className="pointer-events-none absolute inset-0">
           <Image
@@ -219,6 +224,7 @@ export default function LandingPage() {
       </ScrollReveal>
 
       <PublicFooter />
+      </LandingIntroGate>
     </div>
   );
 }

@@ -53,6 +53,10 @@ export function AppShell({ userEmail, userName, children }: AppShellProps) {
   const pathname = usePathname();
   const reduced = useReducedMotion();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [pendingNav, setPendingNav] = useState<{ href: string; fromPathname: string } | null>(null);
+
+  const effectivePath =
+    pendingNav && pendingNav.fromPathname === pathname ? pendingNav.href : pathname;
 
   const sidebarContent = (
     <div className="flex h-full flex-col">
@@ -66,13 +70,20 @@ export function AppShell({ userEmail, userName, children }: AppShellProps) {
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
           const isActive =
-            pathname === item.href ||
-            (item.href !== "/dashboard" && pathname.startsWith(`${item.href}/`));
+            effectivePath === item.href ||
+            (item.href !== "/dashboard" &&
+              item.href !== "/projects/new" &&
+              effectivePath.startsWith(`${item.href}/`));
           return (
             <Link
               key={item.href}
               href={item.href}
-              onClick={() => setMobileOpen(false)}
+              onClick={() => {
+                if (pathname !== item.href) {
+                  setPendingNav({ href: item.href, fromPathname: pathname });
+                }
+                setMobileOpen(false);
+              }}
               className={cn(
                 "relative flex items-center gap-2.5 rounded-full px-3.5 py-2 text-xs font-medium transition-colors",
                 isActive ? "text-[#f4ba4a]" : "text-[#9a9084] hover:bg-[#191410] hover:text-[#f7f3ec]"

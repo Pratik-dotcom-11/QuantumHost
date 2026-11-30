@@ -8,6 +8,7 @@ import { Menu, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useClientAuth } from "@/lib/supabase/use-client-auth";
 import { Button } from "@/components/ui/button";
+import { useLandingIntroReady } from "@/components/marketing/landing-intro-gate";
 import { QuantumLogo } from "@/components/motion/quantum-logo";
 import { QH_EASE } from "@/components/motion/tokens";
 
@@ -34,6 +35,7 @@ export function PublicHeader({
   floating?: boolean;
 }) {
   const isAuthenticated = useClientAuth(initialAuthenticated);
+  const introReady = useLandingIntroReady();
   const pathname = usePathname();
   const reduced = useReducedMotion();
   const [open, setOpen] = useState(false);
@@ -98,8 +100,14 @@ export function PublicHeader({
   return (
     <motion.header
       initial={!reduced ? { opacity: 0, y: -10 } : undefined}
-      animate={!reduced ? { opacity: 1, y: 0 } : undefined}
-      transition={{ duration: 0.45, ease: QH_EASE }}
+      animate={
+        !reduced
+          ? floating && !introReady
+            ? { opacity: 0, y: -10 }
+            : { opacity: 1, y: 0 }
+          : undefined
+      }
+      transition={{ duration: 0.42, ease: QH_EASE }}
       className={cn(
         "z-40 w-full",
         floating

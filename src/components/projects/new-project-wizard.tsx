@@ -128,26 +128,41 @@ export function NewProjectWizard({
     }
 
     const projectId = targetProjectId || uploaded.upload.project_id;
+    const referenceProject =
+      existingProjects.find((p) => p.id === projectId) ?? uploaded.project ?? null;
+    const hasConfigChanges =
+      !referenceProject ||
+      (name.trim() && name.trim() !== referenceProject.name) ||
+      (slug.trim() && slug.trim() !== referenceProject.slug) ||
+      framework !== referenceProject.framework ||
+      installCommand !== referenceProject.install_command ||
+      buildCommand !== referenceProject.build_command ||
+      (outputDirectory.trim() || ".") !== (referenceProject.output_directory || ".") ||
+      (nodeVersion &&
+        "node_version" in referenceProject &&
+        nodeVersion !== referenceProject.node_version);
+
     setDeploying(true);
-    setDeployStepLabel("Saving build configuration...");
     try {
-      // Persist any user adjustments to project settings before starting deployment
-      const patchRes = await fetch(`/api/projects/${encodeURIComponent(projectId)}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: name.trim() || undefined,
-          slug: slug.trim() || undefined,
-          framework,
-          installCommand,
-          buildCommand,
-          outputDirectory: outputDirectory.trim() || ".",
-          nodeVersion,
-        }),
-      });
-      if (!patchRes.ok) {
-        const pj = (await patchRes.json().catch(() => ({}))) as { error?: string };
-        throw new Error(pj.error || "Failed to update project build configuration.");
+      if (hasConfigChanges) {
+        setDeployStepLabel("Saving build configuration...");
+        const patchRes = await fetch(`/api/projects/${encodeURIComponent(projectId)}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: name.trim() || undefined,
+            slug: slug.trim() || undefined,
+            framework,
+            installCommand,
+            buildCommand,
+            outputDirectory: outputDirectory.trim() || ".",
+            nodeVersion,
+          }),
+        });
+        if (!patchRes.ok) {
+          const pj = (await patchRes.json().catch(() => ({}))) as { error?: string };
+          throw new Error(pj.error || "Failed to update project build configuration.");
+        }
       }
 
       setDeployStepLabel(
@@ -194,7 +209,6 @@ export function NewProjectWizard({
         variant: "success",
       });
       router.push(`/deployments/${depJson.deployment!.id}`);
-      router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Deployment error");
     } finally {

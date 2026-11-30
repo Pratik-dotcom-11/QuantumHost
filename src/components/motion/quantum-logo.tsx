@@ -10,12 +10,14 @@ export function QuantumLogo({
   showText = true,
   showTagline = false,
   animateIdle = true,
+  immediateCenter = false,
   className,
 }: {
   size?: "sm" | "md" | "lg";
   showText?: boolean;
   showTagline?: boolean;
   animateIdle?: boolean;
+  immediateCenter?: boolean;
   className?: string;
 }) {
   const reduced = useReducedMotion();
@@ -86,7 +88,7 @@ export function QuantumLogo({
         {/* Stationary center emblem */}
         <motion.span
           aria-hidden="true"
-          initial={!reduced ? { scale: 0.85, opacity: 0 } : undefined}
+          initial={!reduced && !immediateCenter ? { scale: 0.85, opacity: 0 } : undefined}
           animate={!reduced ? { scale: 1, opacity: 1 } : undefined}
           transition={{ duration: 0.45, ease: QH_EASE }}
           className="absolute h-2.5 w-2.5 rounded-full bg-[#f7f3ec] shadow-[0_0_12px_rgba(244,186,74,0.9)]"

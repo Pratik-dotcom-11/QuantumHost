@@ -7,25 +7,17 @@ export default async function ProtectedLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const { supabase, user } = await requirePageUser();
-
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("full_name, email")
-    .eq("id", user.id)
-    .maybeSingle();
+  const { user } = await requirePageUser();
 
   const userName =
-    profile?.full_name ||
-    (typeof user.user_metadata?.full_name === "string"
-      ? user.user_metadata.full_name
-      : null) ||
+    (typeof user.user_metadata?.full_name === "string" && user.user_metadata.full_name.trim()) ||
+    (typeof user.user_metadata?.name === "string" && user.user_metadata.name.trim()) ||
     user.email?.split("@")[0] ||
     "Developer";
 
   return (
     <AppShell
-      userEmail={profile?.email || user.email || "unknown"}
+      userEmail={user.email || "unknown"}
       userName={userName}
     >
       {children}

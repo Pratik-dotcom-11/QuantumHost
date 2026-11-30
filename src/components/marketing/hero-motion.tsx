@@ -5,20 +5,22 @@ import Link from "next/link";
 import { motion, useReducedMotion } from "framer-motion";
 import { ArrowRight } from "lucide-react";
 import { useClientAuth } from "@/lib/supabase/use-client-auth";
+import { useLandingIntroReady } from "@/components/marketing/landing-intro-gate";
 import { Button } from "@/components/ui/button";
 import { QH_EASE } from "@/components/motion/tokens";
 
 export function HeroMotion({ isAuth: initialAuth = false }: { isAuth?: boolean }) {
   const isAuth = useClientAuth(initialAuth);
   const reduced = useReducedMotion();
+  const introReady = useLandingIntroReady();
 
   const fadeUp = (delay: number) =>
     reduced
       ? {}
       : {
           initial: { opacity: 0, y: 18 },
-          animate: { opacity: 1, y: 0 },
-          transition: { duration: 0.6, delay, ease: QH_EASE },
+          animate: introReady ? { opacity: 1, y: 0 } : { opacity: 0, y: 18 },
+          transition: { duration: 0.55, delay: introReady ? delay : 0, ease: QH_EASE },
         };
 
   return (

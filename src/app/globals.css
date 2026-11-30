@@ -155,3 +155,27 @@ kbd {
 ::-webkit-scrollbar-thumb:hover {
   background: #473c30;
 }
+
+[data-qh-skip-intro="1"] #qh-session-intro {
+  display: none !important;
+}
+
+[data-qh-skip-intro="1"] #qh-landing-content {
+  opacity: 1 !important;
+  pointer-events: auto !important;
+  max-height: none !important;
+  overflow: visible !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #qh-session-intro {
+    display: none !important;
+  }
+
+  #qh-landing-content {
+    opacity: 1 !important;
+    pointer-events: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+}

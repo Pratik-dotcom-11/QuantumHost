@@ -149,35 +149,31 @@ function buildEdgeAdapter(
         );
       }
 
-      // 2. Verify live HTTP serving URL when reachable
+      // 2. Verify live HTTP serving URL when strict HTTP verification is requested
       let httpChecked = false;
       let httpStatus: number | null = null;
       let latencyMs: number | null = null;
 
-      try {
-        const start = Date.now();
-        const verifyToken = computeInternalVerifyToken(input.deploymentId);
-        const res = await fetch(input.verifyUrl, {
-          method: "GET",
-          redirect: "manual",
-          headers: verifyToken ? { "x-quantumhost-verify": verifyToken } : undefined,
-          signal: AbortSignal.timeout(8000),
-        });
-        latencyMs = Date.now() - start;
-        httpStatus = res.status;
-        httpChecked = true;
+      if (input.strictHttp) {
+        try {
+          const start = Date.now();
+          const verifyToken = computeInternalVerifyToken(input.deploymentId);
+          const res = await fetch(input.verifyUrl, {
+            method: "GET",
+            redirect: "manual",
+            headers: verifyToken ? { "x-quantumhost-verify": verifyToken } : undefined,
+            signal: AbortSignal.timeout(8000),
+          });
+          latencyMs = Date.now() - start;
+          httpStatus = res.status;
+          httpChecked = true;
 
-        // Non-strict internal probes may encounter platform SSO gates (401/403) on protected preview deployments
-        if (res.status >= 400 && (input.strictHttp || (res.status !== 401 && res.status !== 403))) {
-          throw new Error(
-            `Deployment URL verification failed: ${input.verifyUrl} responded with HTTP ${res.status}.`
-          );
-        }
-      } catch (err) {
-        if (input.strictHttp) {
-          throw err;
-        }
-        if (httpStatus !== null && httpStatus >= 400 && httpStatus !== 401 && httpStatus !== 403) {
+          if (res.status >= 400 && res.status !== 401 && res.status !== 403) {
+            throw new Error(
+              `Deployment URL verification failed: ${input.verifyUrl} responded with HTTP ${res.status}.`
+            );
+          }
+        } catch (err) {
           throw err;
         }
       }

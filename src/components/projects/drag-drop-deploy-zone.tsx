@@ -44,6 +44,7 @@ export interface UploadedArchiveResponse {
 }
 
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024; // 50 MiB
+const DIRECT_MULTIPART_THRESHOLD_BYTES = Math.floor(2.5 * 1024 * 1024); // Fast 1-step upload below serverless limit
 const SKIP_DIRS = new Set(["node_modules", ".git", ".next", ".turbo", ".cache"]);
 const SKIP_FILES = new Set([".ds_store", "thumbs.db"]);
 
@@ -274,7 +275,61 @@ export function DragDropDeployZone({
     setStatusText(`Preparing upload for "${displayName}" (${formatBytes(zipFile.size)})...`);
 
     try {
-      // 1. Request upload mode (Supabase signed URL for serverless >4.5 MiB bypass, or multipart fallback)
+      // Fast single-round-trip path for small archives (<= 2.5 MiB), avoiding presign + double storage download
+      if (zipFile.size <= DIRECT_MULTIPART_THRESHOLD_BYTES) {
+        const directForm = new FormData();
+        directForm.append("file", zipFile);
+        directForm.append("sourceType", sourceType);
+        if (projectId) directForm.append("projectId", projectId);
+        if (projectName?.trim()) directForm.append("projectName", projectName.trim());
+
+        setStatusText(`Uploading "${displayName}" (${formatBytes(zipFile.size)})...`);
+        const directRes = await sendXhr({
+          method: "POST",
+          url: "/api/uploads",
+          body: directForm,
+          startPct,
+          endPct: 92,
+          onProgressBytes: (loaded, total) => {
+            if (loaded >= total) {
+              setStatusText(`Validating "${displayName}"...`);
+            } else {
+              setStatusText(
+                `Uploading "${displayName}" (${formatBytes(loaded)} / ${formatBytes(total)})...`
+              );
+            }
+          },
+        });
+
+        if (directRes.aborted || cancelledRef.current) return;
+
+        const directJson = parseSafeJson<
+          { error?: string; validation?: ProjectValidationResult } & Partial<UploadedArchiveResponse>
+        >(directRes.responseText);
+
+        if (
+          directRes.status >= 200 &&
+          directRes.status < 300 &&
+          directJson?.upload &&
+          directJson.validation
+        ) {
+          applyUploadSuccess(displayName, directJson as UploadedArchiveResponse);
+          return;
+        }
+
+        // Fall through to presigned direct-to-storage flow only if gateway rejected size (413)
+        if (directRes.status !== 413) {
+          setStage("error");
+          setProgressPct(0);
+          if (directJson?.validation) {
+            setValidationResult(directJson.validation);
+          }
+          setErrorText(directJson?.error || `Upload failed with HTTP ${directRes.status}.`);
+          return;
+        }
+      }
+
+      // 1. Request upload mode (Supabase signed URL for serverless >2.5 MiB up to 50 MiB, or multipart fallback)
       const presignRes = await fetch("/api/uploads/presign", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -469,22 +524,28 @@ export function DragDropDeployZone({
     try {
       const zipInput: Record<string, Uint8Array> = {};
       let processedBytes = 0;
+      const READ_BATCH_SIZE = 20;
 
-      for (let idx = 0; idx < cleaned.length; idx++) {
+      for (let start = 0; start < cleaned.length; start += READ_BATCH_SIZE) {
         if (cancelledRef.current) return;
-        const item = cleaned[idx]!;
-        const buf = new Uint8Array(await item.file.arrayBuffer());
-        processedBytes += buf.byteLength;
-        zipInput[item.path] = buf;
-
-        if (idx % 12 === 0 || idx === cleaned.length - 1) {
-          const readPct = 5 + Math.round(((idx + 1) / cleaned.length) * 28);
-          setProgressPct(readPct);
-          setStatusText(
-            `Packaging ${idx + 1}/${cleaned.length} files (${formatBytes(processedBytes)})...`
-          );
-          await yieldToBrowser(0);
+        const batch = cleaned.slice(start, start + READ_BATCH_SIZE);
+        const buffers = await Promise.all(
+          batch.map(async (item) => ({
+            path: item.path,
+            buf: new Uint8Array(await item.file.arrayBuffer()),
+          }))
+        );
+        for (const entry of buffers) {
+          processedBytes += entry.buf.byteLength;
+          zipInput[entry.path] = entry.buf;
         }
+
+        const doneCount = Math.min(cleaned.length, start + batch.length);
+        const readPct = 5 + Math.round((doneCount / cleaned.length) * 28);
+        setProgressPct(readPct);
+        setStatusText(
+          `Packaging ${doneCount}/${cleaned.length} files (${formatBytes(processedBytes)})...`
+        );
       }
 
       // If a single custom HTML file (e.g. landing.html) was dropped/selected without index.html,
@@ -501,9 +562,9 @@ export function DragDropDeployZone({
       if (cancelledRef.current) return;
       setProgressPct(35);
       setStatusText(`Compressing ${cleaned.length} files into archive...`);
-      await yieldToBrowser(20);
+      await yieldToBrowser(0);
 
-      const compressed = zipSync(zipInput, { level: 6 });
+      const compressed = zipSync(zipInput, { level: 1 });
       const blob = new Blob([Uint8Array.from(compressed)], { type: "application/zip" });
       const archiveName = label.toLowerCase().endsWith(".zip")
         ? label
