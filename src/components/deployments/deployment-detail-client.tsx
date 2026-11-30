@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { isActiveDeploymentStatus } from "@/lib/deployments/lifecycle";
+import { resolveProjectLinkPresentation } from "@/lib/hosting/urls";
 import { formatBytes, formatDuration, formatRelativeTime } from "@/lib/utils";
 import { CopilotPanel } from "@/components/ai/copilot-panel";
 import { DeploymentPipeline } from "@/components/motion/deployment-pipeline";
@@ -22,6 +23,7 @@ import { QH_EASE } from "@/components/motion/tokens";
 import { DeploymentStatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { CopyLinkButton } from "@/components/ui/copy-link-button";
 import { useToast } from "@/components/ui/toast";
 
 interface LogEntry {
@@ -54,6 +56,8 @@ interface DeploymentDetail {
   artifact_storage_provider: string | null;
   artifact_size_bytes: number;
   build_duration_ms: number | null;
+  preview_url?: string | null;
+  production_url?: string | null;
   error_summary: string | null;
   ai_diagnosis: AiDiagnosis | null;
   created_at: string;
@@ -64,6 +68,8 @@ export function DeploymentDetailClient({
   initialLogs,
   projectName,
   projectSlug,
+  appUrl = "http://localhost:3000",
+  activeCustomDomain = null,
   isCurrentProduction,
   aiStatus = { configured: false, enabled: true, provider: "gemini", model: "gemini-2.5-flash" },
 }: {
@@ -71,6 +77,8 @@ export function DeploymentDetailClient({
   initialLogs: LogEntry[];
   projectName: string;
   projectSlug: string;
+  appUrl?: string;
+  activeCustomDomain?: string | null;
   isCurrentProduction: boolean;
   aiStatus?: { configured: boolean; enabled: boolean; provider: string; model: string };
 }) {
@@ -84,6 +92,13 @@ export function DeploymentDetailClient({
   const [actionError, setActionError] = useState<string | null>(null);
 
   const isInProgress = isActiveDeploymentStatus(deployment.status);
+  const liveLink = resolveProjectLinkPresentation({
+    appUrl,
+    slug: projectSlug,
+    deploymentId: deployment.id,
+    activeDeploymentProductionUrl: deployment.production_url ?? null,
+    activeCustomDomain,
+  });
 
   useEffect(() => {
     const supabase = createClient();
@@ -256,14 +271,15 @@ export function DeploymentDetailClient({
 
           {deployment.status === "ready" ? (
             <>
+              <CopyLinkButton url={liveLink.copyUrl} label="Copy Project Link" />
               <Button asChild variant="outline" size="sm">
-                <Link href={`/d/${deployment.id}`} target="_blank">
+                <Link href={deployment.preview_url || `/d/${deployment.id}`} target="_blank">
                   Open Artifact URL
                   <ArrowUpRight className="h-4 w-4" />
                 </Link>
               </Button>
               <Button asChild variant="outline" size="sm">
-                <Link href={`/sites/${projectSlug}`} target="_blank">
+                <Link href={liveLink.href} target="_blank">
                   Live Site
                   <ArrowUpRight className="h-4 w-4" />
                 </Link>

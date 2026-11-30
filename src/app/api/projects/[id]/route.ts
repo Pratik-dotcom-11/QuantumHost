@@ -1,11 +1,14 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireApiUser } from "@/lib/auth";
+import { resolveRequestAppUrl } from "@/lib/env";
+import { buildDeploymentHostingUrls, validateProjectSlug } from "@/lib/hosting/urls";
 import { invalidUuidResponse, isValidUuid } from "@/lib/security/validation";
 import type { Database } from "@/types/database";
 
 const updateProjectSchema = z.object({
   name: z.string().min(2).max(64).optional(),
+  slug: z.string().min(3).max(60).optional(),
   description: z.string().max(500).nullable().optional(),
   framework: z.enum(["nextjs", "vite", "react", "astro", "static", "node", "custom"]).optional(),
   rootDirectory: z.string().min(1).max(200).optional(),
@@ -64,8 +67,29 @@ export async function PATCH(
     );
   }
 
+  const { data: existingProject } = await supabase
+    .from("projects")
+    .select("id, slug")
+    .eq("id", id)
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  if (!existingProject) {
+    return NextResponse.json({ error: "Project not found" }, { status: 404 });
+  }
+
   const updates: Database["public"]["Tables"]["projects"]["Update"] = {};
   if (parsed.data.name !== undefined) updates.name = parsed.data.name.trim();
+  if (parsed.data.slug !== undefined) {
+    const slugCheck = validateProjectSlug(parsed.data.slug);
+    if (!slugCheck.valid) {
+      return NextResponse.json(
+        { error: slugCheck.error || "Invalid project link slug." },
+        { status: 400 }
+      );
+    }
+    updates.slug = slugCheck.slug;
+  }
   if (parsed.data.description !== undefined) {
     updates.description = parsed.data.description?.trim() || null;
   }
@@ -93,10 +117,40 @@ export async function PATCH(
     .maybeSingle();
 
   if (error || !data) {
+    const isDuplicateSlug = error?.code === "23505";
     return NextResponse.json(
-      { error: error?.message || "Project not found" },
-      { status: error ? 500 : 404 }
+      {
+        error: isDuplicateSlug
+          ? `Deployed link slug "${updates.slug}" is already taken. Choose another name.`
+          : error?.message || "Project not found",
+      },
+      { status: isDuplicateSlug ? 409 : error ? 500 : 404 }
     );
+  }
+
+  // Keep uptime monitor & edge deployment URLs synced when slug changes
+  if (data.slug !== existingProject.slug) {
+    const appUrl = resolveRequestAppUrl(request);
+    const urls = buildDeploymentHostingUrls({
+      appUrl,
+      slug: data.slug,
+      deploymentId: data.active_deployment_id ?? data.id,
+    });
+
+    await Promise.all([
+      supabase
+        .from("uptime_monitors")
+        .update({ target_url: urls.productionUrl })
+        .eq("project_id", id)
+        .eq("user_id", user.id),
+      supabase
+        .from("deployments")
+        .update({ production_url: urls.productionUrl })
+        .eq("project_id", id)
+        .eq("user_id", user.id)
+        .eq("environment", "production")
+        .in("hosting_provider", ["quantumhost-edge", "cloudflare-saas"]),
+    ]);
   }
 
   return NextResponse.json({ project: data });

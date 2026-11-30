@@ -22,7 +22,7 @@ export function getCloudflarePagesConfig(): CloudflarePagesConfig | null {
   const apiToken = process.env.CLOUDFLARE_API_TOKEN?.trim();
   if (!accountId || !apiToken) return null;
 
-  const projectPrefix = (process.env.CLOUDFLARE_PAGES_PROJECT_PREFIX?.trim() || "qh")
+  const projectPrefix = (process.env.CLOUDFLARE_PAGES_PROJECT_PREFIX?.trim() || "")
     .toLowerCase()
     .replace(/[^a-z0-9-]/g, "-")
     .replace(/^-+|-+$/g, "");
@@ -30,7 +30,7 @@ export function getCloudflarePagesConfig(): CloudflarePagesConfig | null {
   return {
     accountId,
     apiToken,
-    projectPrefix: projectPrefix || "qh",
+    projectPrefix,
   };
 }
 

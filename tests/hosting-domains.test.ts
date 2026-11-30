@@ -7,6 +7,8 @@ import {
   buildDeploymentHostingUrls,
   formatUuidFromCompact,
   parseHostingHost,
+  resolveProjectLinkPresentation,
+  validateProjectSlug,
 } from "../src/lib/hosting/urls";
 import {
   cloudflareSaasAdapter,
@@ -316,6 +318,34 @@ describe("Phase 6 Hosting, Routing, Rollback & Domain Verification", () => {
         platformDomain: "quantumhost.app",
       })
     ).toEqual({ kind: "control-plane" });
+
+    // Slug validation & project-first URL presentation
+    expect(validateProjectSlug("Waterside Cafe!")).toEqual({
+      valid: true,
+      slug: "waterside-cafe",
+    });
+    expect(validateProjectSlug("api").valid).toBe(false);
+    expect(validateProjectSlug("ab").valid).toBe(false);
+
+    const externalVercelLink = resolveProjectLinkPresentation({
+      appUrl: "https://quantumhost.vercel.app",
+      slug: "waterside-cafe",
+      deploymentId: depId,
+      activeDeploymentProductionUrl: "https://waterside-cafe.vercel.app",
+    });
+    expect(externalVercelLink.href).toBe("https://waterside-cafe.vercel.app");
+    expect(externalVercelLink.displayUrl).toBe("waterside-cafe.vercel.app");
+    expect(externalVercelLink.copyUrl).toBe("https://waterside-cafe.vercel.app");
+    expect(externalVercelLink.isExternalSubdomain).toBe(true);
+
+    const controlPlaneFallbackLink = resolveProjectLinkPresentation({
+      appUrl: "https://quantumhost.vercel.app",
+      slug: "waterside-cafe",
+      deploymentId: depId,
+    });
+    expect(controlPlaneFallbackLink.displayUrl).not.toContain("quantumhost.vercel.app");
+    expect(controlPlaneFallbackLink.href).toBe("/sites/waterside-cafe");
+    expect(controlPlaneFallbackLink.copyUrl).toBe("https://quantumhost.vercel.app/sites/waterside-cafe");
   });
 
   it("selects modular hosting provider adapters cleanly and honors Cloudflare API responses", async () => {

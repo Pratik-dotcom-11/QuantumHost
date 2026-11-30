@@ -5,6 +5,10 @@ import {
   deployFilesToCloudflarePages,
   isCloudflarePagesConfigured,
 } from "@/lib/hosting/cloudflare-pages";
+import {
+  deployFilesToVercelStatic,
+  isVercelStaticConfigured,
+} from "@/lib/hosting/vercel-deployments";
 import { buildDeploymentHostingUrls } from "@/lib/hosting/urls";
 import { readArtifactAsset, readArtifactBundleFiles } from "@/lib/storage/artifacts";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -244,8 +248,59 @@ export const cloudflarePagesAdapter: HostingProviderAdapter = {
   },
 };
 
+export const vercelStaticAdapter: HostingProviderAdapter = {
+  name: "vercel-static",
+  supportsCustomHostnameSsl: true,
+
+  async activatePreview(input: HostingActivationInput): Promise<HostingActivationResult> {
+    const admin = createAdminClient();
+    const files = await readArtifactBundleFiles(input.storageProvider, input.artifactKey);
+    const vDeploy = await deployFilesToVercelStatic({
+      projectSlug: input.projectSlug,
+      files,
+      environment: input.environment,
+    });
+
+    const productionUrl =
+      input.environment === "production" ? vDeploy.productionUrl : null;
+
+    await admin
+      .from("deployments")
+      .update({
+        hosting_provider: "vercel-static",
+        artifact_storage_provider: input.storageProvider,
+        artifact_key: input.artifactKey,
+        artifact_size_bytes: input.artifactSizeBytes,
+        preview_url: vDeploy.url,
+        production_url: productionUrl ?? vDeploy.url,
+      })
+      .eq("id", input.deploymentId);
+
+    return {
+      previewUrl: vDeploy.url,
+      productionUrl: productionUrl ?? vDeploy.url,
+      targetUrl: productionUrl ?? vDeploy.url,
+      verifyTargetUrl: vDeploy.url,
+    };
+  },
+
+  async promoteProduction(input) {
+    return cloudflareSaasAdapter.promoteProduction(input);
+  },
+
+  async verify(input) {
+    return cloudflareSaasAdapter.verify({ ...input, strictHttp: false });
+  },
+};
+
 export function resolveHostingProviderAdapter(preferred?: string | null): HostingProviderAdapter {
   const configured = (preferred || process.env.HOSTING_PROVIDER || "").trim().toLowerCase();
+  if (configured === "vercel-static") {
+    if (!isVercelStaticConfigured()) {
+      throw new Error("HOSTING_PROVIDER=vercel-static requires VERCEL_TOKEN.");
+    }
+    return vercelStaticAdapter;
+  }
   if (configured === "cloudflare-pages") {
     if (!isCloudflarePagesConfigured()) {
       throw new Error(
@@ -256,6 +311,9 @@ export function resolveHostingProviderAdapter(preferred?: string | null): Hostin
   }
   if (configured === "cloudflare" || configured === "cloudflare-saas") {
     return cloudflareSaasAdapter;
+  }
+  if (!configured && isVercelStaticConfigured() && !isCloudflarePagesConfigured() && !isCloudflareConfigured()) {
+    return vercelStaticAdapter;
   }
   if (!configured && isCloudflarePagesConfigured() && !isCloudflareConfigured()) {
     return cloudflarePagesAdapter;

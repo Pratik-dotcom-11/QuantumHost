@@ -84,6 +84,7 @@ export default async function ProjectDetailPage({
       initialEnvVars={envVars}
       initialDomains={projectDomains ?? []}
       hostingUrls={hostingUrls}
+      appUrl={appUrl}
     />
   );
 }

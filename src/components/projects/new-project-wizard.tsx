@@ -13,6 +13,7 @@ import {
 } from "@/components/projects/drag-drop-deploy-zone";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { CopyLinkButton } from "@/components/ui/copy-link-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
@@ -136,6 +137,7 @@ export function NewProjectWizard({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: name.trim() || undefined,
+          slug: slug.trim() || undefined,
           framework,
           installCommand,
           buildCommand,
@@ -276,21 +278,47 @@ export function NewProjectWizard({
                 id="projName"
                 value={name}
                 onChange={(e) => {
-                  setName(e.target.value);
-                  if (!targetProjectId) setSlug(slugify(e.target.value));
+                  const nextName = e.target.value;
+                  setName(nextName);
+                  if (!targetProjectId || uploaded) {
+                    setSlug(slugify(nextName));
+                  }
                 }}
                 placeholder="my-landing-site"
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="projSlug">Subdomain Slug</Label>
+              <div className="flex items-center justify-between gap-2">
+                <Label htmlFor="projSlug">Deployed Link Slug (Editable)</Label>
+                {slug ? (
+                  <CopyLinkButton
+                    url={`/sites/${slug}`}
+                    size="sm"
+                    variant="ghost"
+                    className="h-6 px-2 text-[11px]"
+                    label="Copy"
+                  />
+                ) : null}
+              </div>
               <Input
                 id="projSlug"
                 value={slug}
-                readOnly={Boolean(targetProjectId)}
-                onChange={(e) => setSlug(slugify(e.target.value))}
-                placeholder="auto-generated-from-upload"
+                onChange={(e) =>
+                  setSlug(
+                    e.target.value
+                      .toLowerCase()
+                      .replace(/[^a-z0-9-]+/g, "-")
+                      .replace(/^-+/, "")
+                  )
+                }
+                placeholder="my-landing-site"
               />
+              {slug ? (
+                <p className="truncate font-mono text-[11px] text-[#9a9084]">
+                  Link preview: <span className="text-[#f4ba4a]">{slug}</span> ·{" "}
+                  <span className="text-[#d7cfc3]">/sites/{slug}</span>
+                </p>
+              ) : null}
             </div>
           </div>
 

@@ -10,13 +10,14 @@ import {
   Globe,
   KeyRound,
   Loader2,
+  Pencil,
   Rocket,
   Save,
   ShieldCheck,
   Trash2,
 } from "lucide-react";
 import { FRAMEWORK_PRESETS } from "@/lib/frameworks";
-import type { ProjectHostingUrls } from "@/lib/hosting/urls";
+import { resolveProjectLinkPresentation, type ProjectHostingUrls } from "@/lib/hosting/urls";
 import type { DeployIntelligenceReport } from "@/lib/intelligence/deploy-analyzer";
 import { formatRelativeTime } from "@/lib/utils";
 import type { FrameworkType } from "@/types/database";
@@ -28,6 +29,7 @@ import {
 } from "@/components/projects/drag-drop-deploy-zone";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { CopyLinkButton } from "@/components/ui/copy-link-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
@@ -91,12 +93,14 @@ export function ProjectDetailClient({
   initialEnvVars,
   initialDomains = [],
   hostingUrls,
+  appUrl = "http://localhost:3000",
 }: {
   initialProject: ProjectRow;
   initialDeployments: DeploymentRow[];
   initialEnvVars: EnvVarItem[];
   initialDomains?: ProjectDomainSummary[];
   hostingUrls?: ProjectHostingUrls;
+  appUrl?: string;
 }) {
   const router = useRouter();
   const { toast } = useToast();
@@ -107,6 +111,8 @@ export function ProjectDetailClient({
   const [deploying, setDeploying] = useState(false);
   const [rollingBackId, setRollingBackId] = useState<string | null>(null);
   const [savingSettings, setSavingSettings] = useState(false);
+  const [renamingOpen, setRenamingOpen] = useState(false);
+  const [savingRename, setSavingRename] = useState(false);
   const [deletingProject, setDeletingProject] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
   const [intelligenceReport, setIntelligenceReport] = useState<DeployIntelligenceReport | null>(
@@ -114,8 +120,9 @@ export function ProjectDetailClient({
   );
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
-  // Settings form state
+  // Settings & Rename form state
   const [name, setName] = useState(project.name);
+  const [slug, setSlug] = useState(project.slug);
   const [framework, setFramework] = useState<FrameworkType>(project.framework as FrameworkType);
   const [rootDirectory, setRootDirectory] = useState(project.root_directory);
   const [installCommand, setInstallCommand] = useState(project.install_command);
@@ -261,6 +268,40 @@ export function ProjectDetailClient({
     }
   }
 
+  async function handleSaveRename(e: React.FormEvent) {
+    e.preventDefault();
+    setFeedback(null);
+    setSavingRename(true);
+    try {
+      const res = await fetch(`/api/projects/${project.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, slug }),
+      });
+      const json = (await res.json()) as { project?: ProjectRow; error?: string };
+      if (!res.ok || !json.project) {
+        throw new Error(json.error || "Failed to rename project or deployed link");
+      }
+      setProject(json.project);
+      setName(json.project.name);
+      setSlug(json.project.slug);
+      setRenamingOpen(false);
+      toast({
+        title: "Project & link updated",
+        description: `Live route is now "${json.project.slug}".`,
+        variant: "success",
+      });
+      setFeedback({ type: "ok", text: `Renamed project and updated link to "${json.project.slug}".` });
+      router.refresh();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Rename failed";
+      toast({ title: "Rename failed", description: msg, variant: "error" });
+      setFeedback({ type: "err", text: msg });
+    } finally {
+      setSavingRename(false);
+    }
+  }
+
   async function handleSaveSettings(e: React.FormEvent) {
     e.preventDefault();
     setFeedback(null);
@@ -271,6 +312,7 @@ export function ProjectDetailClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name,
+          slug,
           framework,
           rootDirectory,
           installCommand,
@@ -284,6 +326,9 @@ export function ProjectDetailClient({
         throw new Error(json.error || "Failed to save settings");
       }
       setProject(json.project);
+      setName(json.project.name);
+      setSlug(json.project.slug);
+      toast({ title: "Configuration saved", variant: "success" });
       setFeedback({ type: "ok", text: "Project configuration saved." });
       router.refresh();
     } catch (err) {
@@ -352,6 +397,20 @@ export function ProjectDetailClient({
     }
   }
 
+  const activeDep = deployments.find((d) => d.id === project.active_deployment_id) ?? null;
+  const activeCustomDomain =
+    initialDomains.find(
+      (d) => d.verification_status === "verified" && d.ssl_status === "active"
+    )?.domain ?? null;
+  const liveLink = resolveProjectLinkPresentation({
+    appUrl,
+    slug: project.slug,
+    deploymentId: project.active_deployment_id ?? project.id,
+    activeDeploymentProductionUrl: activeDep?.production_url ?? null,
+    activeCustomDomain,
+    platformDomain: hostingUrls?.platformDomain,
+  });
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -365,19 +424,37 @@ export function ProjectDetailClient({
             </span>
           </div>
           <p className="mt-1 font-mono text-xs text-muted-foreground">
-            slug {project.slug} · route /sites/{project.slug}
+            {liveLink.displayUrl}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              setName(project.name);
+              setSlug(project.slug);
+              setRenamingOpen((v) => !v);
+            }}
+          >
+            <Pencil className="h-3.5 w-3.5" />
+            Rename
+          </Button>
           {project.active_deployment_id ? (
-            <Button asChild variant="outline" size="sm">
-              <Link href={`/sites/${project.slug}`} target="_blank">
-                Visit Live URL
-                <ArrowUpRight className="h-4 w-4" />
-              </Link>
-            </Button>
-          ) : null}
+            <>
+              <CopyLinkButton url={liveLink.copyUrl} label="Copy Link" />
+              <Button asChild variant="outline" size="sm">
+                <Link href={liveLink.href} target="_blank">
+                  Visit Live URL
+                  <ArrowUpRight className="h-4 w-4" />
+                </Link>
+              </Button>
+            </>
+          ) : (
+            <CopyLinkButton url={liveLink.copyUrl} label="Copy Link" />
+          )}
           <Button onClick={handleDeploy} disabled={deploying} size="sm">
             {deploying ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -388,6 +465,59 @@ export function ProjectDetailClient({
           </Button>
         </div>
       </div>
+
+      {renamingOpen ? (
+        <Card className="border-[#d49b4b]/40 bg-[#15110d]">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base">Rename Project &amp; Deployed Link</CardTitle>
+            <CardDescription>
+              Customize your project display name and live route slug (`{slug || project.slug}`).
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={handleSaveRename} className="grid gap-4 sm:grid-cols-5 sm:items-end">
+              <div className="space-y-1.5 sm:col-span-2">
+                <Label htmlFor="rename-name">Project Name</Label>
+                <Input
+                  id="rename-name"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="space-y-1.5 sm:col-span-2">
+                <Label htmlFor="rename-slug">Deployed Link Slug</Label>
+                <Input
+                  id="rename-slug"
+                  value={slug}
+                  onChange={(e) =>
+                    setSlug(
+                      e.target.value
+                        .toLowerCase()
+                        .replace(/[^a-z0-9-]+/g, "-")
+                        .replace(/^-+/, "")
+                    )
+                  }
+                  required
+                />
+              </div>
+              <div className="flex items-center gap-2 sm:col-span-1">
+                <Button type="submit" size="sm" disabled={savingRename} className="flex-1">
+                  {savingRename ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Save"}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setRenamingOpen(false)}
+                >
+                  Cancel
+                </Button>
+              </div>
+            </form>
+          </CardContent>
+        </Card>
+      ) : null}
 
       {feedback ? (
         <div
@@ -416,20 +546,30 @@ export function ProjectDetailClient({
             <CardDescription>
               {project.active_deployment_id
                 ? `Active production release synced across edge routing (${
-                    deployments.find((d) => d.id === project.active_deployment_id)?.hosting_provider ||
-                    "quantumhost-edge"
+                    activeDep?.hosting_provider || "quantumhost-edge"
                   }).`
                 : "Deploy or promote a verified build to publish your production URL."}
             </CardDescription>
           </CardHeader>
           <CardContent className="grid gap-3 sm:grid-cols-2">
             <div className="rounded-xl border border-[#26201a] bg-[#0f0c0a] p-3">
-              <p className="text-[11px] uppercase tracking-wider text-[#9a9084]">Live URL</p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[11px] uppercase tracking-wider text-[#9a9084]">Live URL</p>
+                <CopyLinkButton
+                  url={liveLink.copyUrl}
+                  size="sm"
+                  variant="ghost"
+                  className="h-6 px-2 text-[11px]"
+                  label="Copy"
+                />
+              </div>
               <p className="mt-1 truncate font-mono text-xs text-[#f7f3ec]">
-                {hostingUrls?.productionUrl || `/sites/${project.slug}`}
+                {liveLink.displayUrl}
               </p>
               <p className="mt-1 truncate font-mono text-[11px] text-[#9a9084]">
-                Edge alias: {hostingUrls?.canonicalDomainUrl || `https://${project.slug}.quantumhost.app`}
+                {liveLink.isExternalSubdomain
+                  ? `Direct subdomain active (${liveLink.copyUrl})`
+                  : `Slug: ${project.slug} · Set VERCEL_TOKEN, Cloudflare Pages, or NEXT_PUBLIC_PLATFORM_DOMAIN for custom root subdomain`}
               </p>
             </div>
             <div className="rounded-xl border border-[#26201a] bg-[#0f0c0a] p-3">
@@ -437,7 +577,6 @@ export function ProjectDetailClient({
                 Active Release
               </p>
               {(() => {
-                const activeDep = deployments.find((d) => d.id === project.active_deployment_id);
                 if (!activeDep) {
                   return (
                     <p className="mt-1 text-xs text-[#9a9084]">No active production deployment yet</p>
@@ -731,14 +870,32 @@ export function ProjectDetailClient({
               </CardHeader>
               <CardContent>
                 <form onSubmit={handleSaveSettings} className="space-y-4">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="set-name">Project Name</Label>
-                    <Input
-                      id="set-name"
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      required
-                    />
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="set-name">Project Name</Label>
+                      <Input
+                        id="set-name"
+                        value={name}
+                        onChange={(e) => setName(e.target.value)}
+                        required
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="set-slug">Deployed Link Slug</Label>
+                      <Input
+                        id="set-slug"
+                        value={slug}
+                        onChange={(e) =>
+                          setSlug(
+                            e.target.value
+                              .toLowerCase()
+                              .replace(/[^a-z0-9-]+/g, "-")
+                              .replace(/^-+/, "")
+                          )
+                        }
+                        required
+                      />
+                    </div>
                   </div>
 
                   <div className="grid gap-4 sm:grid-cols-3">

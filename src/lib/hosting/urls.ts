@@ -15,6 +15,159 @@ export type ParsedHostingHost =
   | { kind: "custom-domain"; domain: string };
 
 const PREVIEW_HOST_REGEX = /^([a-z0-9-]+)-d-([a-f0-9]{8,32})$/i;
+const VALID_PROJECT_SLUG_REGEX = /^[a-z0-9](?:[a-z0-9-]{1,58}[a-z0-9])?$/;
+
+export const RESERVED_PROJECT_SLUGS = new Set([
+  "api",
+  "auth",
+  "d",
+  "sites",
+  "dashboard",
+  "projects",
+  "deployments",
+  "domains",
+  "monitoring",
+  "usage",
+  "settings",
+  "copilot",
+  "docs",
+  "pricing",
+  "login",
+  "register",
+  "forgot-password",
+  "reset-password",
+  "www",
+  "edge",
+  "cname",
+  "admin",
+]);
+
+export function validateProjectSlug(raw: string): {
+  valid: boolean;
+  slug: string;
+  error?: string;
+} {
+  const normalized = raw
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9-]+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 60);
+
+  if (normalized.length < 3) {
+    return {
+      valid: false,
+      slug: normalized,
+      error: "Project link slug must be at least 3 characters (letters, numbers, hyphens).",
+    };
+  }
+  if (!VALID_PROJECT_SLUG_REGEX.test(normalized)) {
+    return {
+      valid: false,
+      slug: normalized,
+      error: "Slug must start and end with a letter or number and contain only lowercase letters, numbers, or hyphens.",
+    };
+  }
+  if (RESERVED_PROJECT_SLUGS.has(normalized)) {
+    return {
+      valid: false,
+      slug: normalized,
+      error: `"${normalized}" is a reserved platform route name. Choose another project link slug.`,
+    };
+  }
+  return { valid: true, slug: normalized };
+}
+
+/**
+ * Resolves the cleanest working live URL and concise display label for a project
+ * without exposing raw control-plane host prefixes where standalone subdomains or
+ * external provider URLs are available.
+ */
+export function resolveProjectLinkPresentation(params: {
+  appUrl: string;
+  slug: string;
+  deploymentId: string;
+  activeDeploymentProductionUrl?: string | null;
+  activeCustomDomain?: string | null;
+  platformDomain?: string | null;
+}) {
+  const urls = buildDeploymentHostingUrls({
+    appUrl: params.appUrl,
+    slug: params.slug,
+    deploymentId: params.deploymentId,
+    platformDomain: params.platformDomain,
+  });
+
+  if (params.activeCustomDomain) {
+    const cleanDomain = params.activeCustomDomain.replace(/^https?:\/\//i, "");
+    return {
+      urls,
+      href: `https://${cleanDomain}`,
+      displayUrl: cleanDomain,
+      copyUrl: `https://${cleanDomain}`,
+      isExternalSubdomain: true,
+    };
+  }
+
+  let appHostname = "";
+  let appPort = "";
+  let isLocalhost = false;
+  try {
+    const parsedApp = new URL(params.appUrl);
+    appHostname = parsedApp.hostname.toLowerCase();
+    appPort = parsedApp.port ? `:${parsedApp.port}` : "";
+    isLocalhost = appHostname === "localhost" || appHostname === "127.0.0.1";
+  } catch {
+    // ignore malformed URL
+  }
+
+  if (params.activeDeploymentProductionUrl) {
+    try {
+      const parsedProd = new URL(params.activeDeploymentProductionUrl);
+      if (parsedProd.hostname.toLowerCase() !== appHostname) {
+        return {
+          urls,
+          href: params.activeDeploymentProductionUrl,
+          displayUrl: `${parsedProd.host}${parsedProd.pathname === "/" ? "" : parsedProd.pathname}`,
+          copyUrl: params.activeDeploymentProductionUrl,
+          isExternalSubdomain: true,
+        };
+      }
+    } catch {
+      // fall through
+    }
+  }
+
+  if (urls.wildcardSubdomainsEnabled) {
+    return {
+      urls,
+      href: urls.productionUrl,
+      displayUrl: `${params.slug}.${urls.platformDomain}`,
+      copyUrl: urls.productionUrl,
+      isExternalSubdomain: true,
+    };
+  }
+
+  if (isLocalhost) {
+    const localSubUrl = `http://${params.slug}.localhost${appPort}`;
+    return {
+      urls,
+      href: localSubUrl,
+      displayUrl: `${params.slug}.localhost${appPort}`,
+      copyUrl: localSubUrl,
+      isExternalSubdomain: true,
+    };
+  }
+
+  return {
+    urls,
+    href: `/sites/${params.slug}`,
+    displayUrl: `${params.slug} · /sites/${params.slug}`,
+    copyUrl: urls.fallbackProductionUrl,
+    isExternalSubdomain: false,
+  };
+}
 
 export function getPlatformDomain(): string | null {
   const configured = process.env.NEXT_PUBLIC_PLATFORM_DOMAIN?.trim().toLowerCase();

@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { requirePageUser } from "@/lib/auth";
 import { getPublicEnv } from "@/lib/env";
-import { buildDeploymentHostingUrls } from "@/lib/hosting/urls";
+import { resolveProjectLinkPresentation } from "@/lib/hosting/urls";
 import { formatBytes, formatDuration, formatRelativeTime } from "@/lib/utils";
 import { isActiveDeploymentStatus } from "@/lib/deployments/lifecycle";
 import { QuickDeployButton } from "@/components/dashboard/quick-deploy-button";
@@ -26,6 +26,7 @@ import {
 import { DeploymentStatusBadge, UptimeStatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { CopyLinkButton } from "@/components/ui/copy-link-button";
 import { EmptyState } from "@/components/ui/empty-state";
 
 export const dynamic = "force-dynamic";
@@ -373,10 +374,12 @@ export default async function DashboardPage() {
                     (d) => d.verification_status === "verified" && d.ssl_status === "active"
                   );
                   const { appUrl } = getPublicEnv();
-                  const urls = buildDeploymentHostingUrls({
+                  const link = resolveProjectLinkPresentation({
                     appUrl,
                     slug: project.slug,
                     deploymentId: project.active_deployment_id ?? project.id,
+                    activeDeploymentProductionUrl: activeDep?.production_url ?? null,
+                    activeCustomDomain: verifiedSslDomain?.domain ?? null,
                   });
                   return (
                     <div
@@ -401,12 +404,11 @@ export default async function DashboardPage() {
                           ) : null}
                         </div>
                         <p className="mt-1 truncate font-mono text-xs text-[#9a9084]">
-                          {project.slug} ·{" "}
                           {verifiedSslDomain
                             ? `${verifiedSslDomain.domain} (TLS active)`
                             : project.active_deployment_id
-                            ? urls.productionUrl
-                            : "Not published yet"}
+                            ? link.displayUrl
+                            : `${project.slug} · Not published yet`}
                         </p>
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
@@ -417,12 +419,15 @@ export default async function DashboardPage() {
                           disabled={deploymentList.every((d) => d.project_id !== project.id)}
                         />
                         {project.active_deployment_id ? (
-                          <Button asChild variant="outline" size="sm">
-                            <Link href={urls.fallbackProductionUrl} target="_blank">
-                              Live
-                              <ArrowUpRight className="h-3.5 w-3.5" />
-                            </Link>
-                          </Button>
+                          <>
+                            <CopyLinkButton url={link.copyUrl} label="Copy" />
+                            <Button asChild variant="outline" size="sm">
+                              <Link href={link.href} target="_blank">
+                                Live
+                                <ArrowUpRight className="h-3.5 w-3.5" />
+                              </Link>
+                            </Button>
+                          </>
                         ) : null}
                       </div>
                     </div>

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { resolveRequestAppUrl } from "@/lib/env";
+import { RESERVED_PROJECT_SLUGS } from "@/lib/hosting/urls";
 import {
   extractZipBufferToMap,
   MAX_UPLOAD_ARCHIVE_BYTES,
@@ -111,12 +112,20 @@ export async function finalizeUploadedArchive(params: {
       extracted.strippedWrapperDir ||
       originalFilename.replace(/\.(zip|html?)$/i, "") ||
       "quantum-site";
-    const baseSlug = slugify(rawName);
-    const uniqueSuffix = randomUUID().slice(0, 6);
-    const candidateSlug =
-      baseSlug.length >= 3
-        ? `${baseSlug.slice(0, 54)}-${uniqueSuffix}`
-        : `site-${uniqueSuffix}`;
+    const normalizedBase = slugify(rawName);
+    const cleanBase = RESERVED_PROJECT_SLUGS.has(normalizedBase)
+      ? `${normalizedBase}-site`
+      : normalizedBase;
+
+    const { data: existingSlugRow } = await supabase
+      .from("projects")
+      .select("id")
+      .eq("slug", cleanBase)
+      .maybeSingle();
+
+    const candidateSlug = existingSlugRow
+      ? `${cleanBase.slice(0, 52)}-${randomUUID().slice(0, 4)}`
+      : cleanBase;
 
     const { data: newProj, error: projErr } = await supabase
       .from("projects")
